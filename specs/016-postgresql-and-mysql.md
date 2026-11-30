@@ -69,7 +69,7 @@ Surveyed 2026-11-30.
 
 Checked means verified. How is in each line.
 
-1. [x] The Services page lists installed services with real state in place of the preview (`LiveProvider` builds them from `ServiceManager.currentServices()`; `LiveProviderTests` checks Services is no longer a preview section). **Not seen in the running app yet**: screen recording was not available in this session.
+1. [x] The Services page lists installed services with real state in place of the preview: seen in the running app (2026-11-30): cards for PostgreSQL 18, MySQL 8.4, Redis and Mailpit with version, state, port, memory and the site's database; flipping Redis's switch started it (Running, 4 MB). `LiveProviderTests` checks Services is no longer a preview section. The Remove sheet was not opened (a menu the test tools could not open).
 2. [x] Installing downloads the pinned archive and verifies its checksum; a wrong checksum is refused and leaves nothing installed (`ServiceTests.aWrongChecksumIsRefusedAndNothingIsInstalled`). Real installs of PostgreSQL 18.7.0 and MySQL 8.4.10 verified their pins.
 3. [x] A first start creates the data folder and reaches *Running*; the second start reuses it (CLI on a scratch `WARREN_HOME`, real launchd; `ServiceTests.aDataFolderIsCreatedOnlyOnTheFirstStart`).
 4. [x] Stop shuts the server down and leaves no listener (`lsof` empty after `warren service stop` for both). A killed server shows *Stopped unexpectedly*: covered by `ServiceDriverTests.aServiceThatDiesIsReported`; not reproduced with a real server.
