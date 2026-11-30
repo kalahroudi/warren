@@ -334,8 +334,8 @@ extension ScratchpadModel {
         }
         let lines = LineBuffer()
         let flusher = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 80_000_000)
+            // A cancelled sleep throws; stop then, or the last lines would be added after the final output.
+            while (try? await Task.sleep(nanoseconds: 80_000_000)) != nil, !Task.isCancelled {
                 let new = lines.take()
                 if !new.isEmpty {
                     self?.output.append(contentsOf: new)
@@ -346,6 +346,7 @@ extension ScratchpadModel {
             try? await ScratchRunner(paths: paths).run(code, setup: setup, onLine: lines.add)
         }.value
         flusher.cancel()
+        _ = lines.take()
         if let outcome {
             output = outcome.output
             result = outcome
