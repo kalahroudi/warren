@@ -1,6 +1,6 @@
 # 017 · Redis and Mailpit
 
-Status: Implemented, pending the Valkey release and the in-app checks · Phase 4 · Depends on: 015, 016 · Amends: 011 (when Redis counts as wanted)
+Status: Implemented, pending the in-app checks · Phase 4 · Depends on: 015, 016 · Amends: 011 (when Redis counts as wanted)
 
 Delivered in one PR with 016; it reuses 016's service manager, catalog, Services page, plan step and CLI unchanged.
 
@@ -43,7 +43,7 @@ Surveyed 2026-11-30.
 
 ## Acceptance criteria
 
-1. [ ] Redis installs from the pinned release and runs on loopback. **Blocked**: the Valkey release is not published yet (publishing needs the maintainer's go-ahead); the build workflow is in this PR, and the app currently fails with a plain "download failed: HTTP 404" in the step.
+1. [x] Redis installs from the pinned release and runs on loopback: the `services-build` workflow built and smoke-tested both architectures and published `valkey-9.0.8` (approved by the maintainer); `warren service install redis` verified the pinned SHA-256, started it on `127.0.0.1:6379` (`lsof`), and `valkey-cli ping` answered `PONG`. A Laravel queue job on it was **not** run.
 2. [x] Mailpit installs, starts, and its inbox answers on `127.0.0.1:8025` (HTTP 200); SMTP and the inbox listen on loopback only (`lsof`).
 3. [x] A Laravel site with `QUEUE_CONNECTION=redis` and `MAIL_MAILER=smtp` gets Redis and Mailpit steps; Mailpit's step started it and set `MAIL_PORT` and `MAIL_SCHEME` in `.env` (`warren site setup`, real run). Mail actually arriving in the inbox from Laravel was **not** tried.
 4. [x] A Laravel example that only lists `REDIS_HOST` does not ask for Redis (`ServiceTests.redisIsWantedOnlyWhenADriverUsesIt`).
@@ -55,7 +55,7 @@ Unit tests in `ServiceTests` and `SetupPlanTests`. The Valkey workflow builds an
 
 ## Rollout
 
-After the PR's `publish` run (or a manual `workflow_dispatch` once merged), copy the two SHA-256 lines from the workflow summary into `ServiceCatalog.valkeyArm64` and `valkeyIntel`. Until then `everyReleaseIsPinnedForBothArchitectures` fails, so this cannot merge unpinned by accident.
+The release `valkey-9.0.8` was published by this PR's `publish` run and its SHA-256 values are pinned in `ServiceCatalog`. A new Valkey version means bumping `VALKEY_VERSION` and its source checksum in the workflow, running it (`workflow_dispatch`), and pinning the new values; `everyReleaseIsPinnedForBothArchitectures` fails while a pin is missing.
 
 ## Open questions
 
