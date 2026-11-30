@@ -48,9 +48,12 @@ public enum FormatError: Error, Equatable, LocalizedError, Sendable {
 public struct ScratchFormatter: Sendable {
     public let paths: WarrenPaths
     private let executor: any CommandExecuting
-    /// The release lines Warren installs. The installed copy is kept until its folder is deleted.
-    static let prettierPackage = "prettier@3"
-    static let pintPackage = "laravel/pint:^1"
+    /// The exact versions Warren installs, changed by a reviewed edit. Each version gets its own folder, so a new pin
+    /// installs fresh and the old folder can be deleted.
+    static let prettierVersion = "3.10.1"
+    static let pintVersion = "1.32.3"
+    static let prettierPackage = "prettier@\(prettierVersion)"
+    static let pintPackage = "laravel/pint:\(pintVersion)"
 
     public init(paths: WarrenPaths, executor: any CommandExecuting = ProcessGroupExecutor()) {
         self.paths = paths
@@ -180,7 +183,7 @@ public struct ScratchFormatter: Sendable {
             return [php, setup.folder.appendingPathComponent("vendor/bin/php-cs-fixer").path, "fix", file.path,
                     "--using-cache=no"]
         default:
-            let folder = toolsDirectory.appendingPathComponent("pint", isDirectory: true)
+            let folder = toolsDirectory.appendingPathComponent("pint-\(Self.pintVersion)", isDirectory: true)
             let pint = folder.appendingPathComponent("vendor/bin/pint")
             if !FileManager.default.fileExists(atPath: pint.path) {
                 guard let composer = PHPTool(paths: paths).composerBin?.appendingPathComponent("composer") else {
@@ -209,7 +212,7 @@ public struct ScratchFormatter: Sendable {
         if tool == .prettier(project: true) {
             return [setup.folder.appendingPathComponent("node_modules/.bin/prettier").path, "--write", file.path]
         }
-        let folder = toolsDirectory.appendingPathComponent("prettier", isDirectory: true)
+        let folder = toolsDirectory.appendingPathComponent("prettier-\(Self.prettierVersion)", isDirectory: true)
         let script = folder.appendingPathComponent("node_modules/prettier/bin/prettier.cjs")
         if !FileManager.default.fileExists(atPath: script.path) {
             onProgress("Installing Prettier…")
