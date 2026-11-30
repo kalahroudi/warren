@@ -53,7 +53,8 @@ struct PHPIntegrationTests {
             "zend opcache",
             "sodium",
             "mbstring",
-            "gd"
+            "gd",
+            "mongodb"
         ] {
             #expect(modules.contains(name), "missing \(name)")
         }
