@@ -174,11 +174,11 @@ public struct SetupPlanner: Sendable {
         let fileManager = FileManager.default
         let installed = files.directory.appendingPathComponent(folder)
         guard fileManager.fileExists(atPath: installed.path) else { return false }
-        guard let lockfile,
-              let lockDate = try? fileManager
-              .attributesOfItem(atPath: files.directory.appendingPathComponent(lockfile)
-                  .path)[.modificationDate] as? Date,
-              let folderDate = try? fileManager.attributesOfItem(atPath: installed.path)[.modificationDate] as? Date
+        func modified(_ url: URL) -> Date? {
+            (try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        }
+        guard let lockfile, let lockDate = modified(files.directory.appendingPathComponent(lockfile)),
+              let folderDate = modified(installed)
         else { return true }
         return folderDate >= lockDate
     }
