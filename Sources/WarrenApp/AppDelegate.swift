@@ -28,8 +28,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         onChange: { [weak self] in self?.model.refresh() }
     )
 
+    private lazy var share = ShareModel(
+        paths: .fromEnvironment(),
+        enabled: ProcessInfo.processInfo.environment["WARREN_DEMO"] != "1",
+        onChange: { [weak self] in self?.model.refresh() }
+    )
+
     private lazy var windows = WindowManager(
-        model: model, setup: setup, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun
+        model: model, setup: setup, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, share: share
     )
     private var item: NSStatusItem!
     private let popover = NSPopover()

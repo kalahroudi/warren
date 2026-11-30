@@ -44,6 +44,10 @@ just warren site setup <id>    # run a site's plan, asking before project code
 just warren site start <id>    # start a site; see docs/running-sites.md
 just warren site new --blank node demo   # new project; see docs/new-projects.md
 just warren site clone acme/shop         # import a repo; see docs/github-import.md
+just warren share status                 # shared sites and their links; see docs/sharing.md
+just warren share quick <id>             # public trycloudflare.com link, no account
+just warren share domain <id> --host <name>.example.com [--access-email a@b.c]   # needs: warren share cloudflare connect
+just warren share stop <id>
 ```
 
 The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|add|setup|popover` opens a window (or the popover) at launch.

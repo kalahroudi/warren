@@ -12,16 +12,21 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private let runtimes: RuntimesModel
     private let setupRun: SetupRunModel
     private let siteRun: SiteRunModel
+    private let share: ShareModel
     private var mainWindow: NSWindow?
     private var setupWindow: NSWindow?
     private var addSiteWindow: NSWindow?
 
-    init(model: AppModel, setup: SetupModel, runtimes: RuntimesModel, setupRun: SetupRunModel, siteRun: SiteRunModel) {
+    init(
+        model: AppModel, setup: SetupModel, runtimes: RuntimesModel, setupRun: SetupRunModel, siteRun: SiteRunModel,
+        share: ShareModel
+    ) {
         self.model = model
         self.setup = setup
         self.runtimes = runtimes
         self.setupRun = setupRun
         self.siteRun = siteRun
+        self.share = share
     }
 
     func openMain() {
@@ -38,6 +43,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
                 runtimes: runtimes,
                 setupRun: setupRun,
                 siteRun: siteRun,
+                share: share,
                 addSite: { [weak self] in self?.openAddSite() }
             ))
             window.setContentSize(NSSize(width: 1100, height: 720))
