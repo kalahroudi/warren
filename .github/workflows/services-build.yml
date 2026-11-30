@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds Valkey (the BSD-licensed Redis) for macOS, which publishes no macOS binaries, and publishes it as a release
+# of this repository (spec 017). Run it by hand, or add the `publish` label to a pull request that changes this file.
+# It prints the SHA-256 lines to pin in ServiceCatalog.swift. Other pull requests that touch it build without
+# publishing.
+name: Services build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/services-build.yml]
+    types: [opened, synchronize, labeled]
+
+env:
+  VALKEY_VERSION: "9.0.8"
+  VALKEY_SHA256: "bd14f6fb0ee8d5c0e7e78073ef9cb24168bddebbe1b0fbf057e1b8d4f342b585"
+
+jobs:
+  valkey:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the source
+        run: |
+          curl -fsSL -o valkey.tar.gz "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VERSION}.tar.gz"
+          echo "${VALKEY_SHA256}  valkey.tar.gz" | shasum -a 256 -c -
+          tar -xzf valkey.tar.gz
+
+      # No TLS (loopback only) and the system allocator, so the binaries link only to the system's own libraries and
+      # run from any folder.
+      - name: Build
+        run: |
+          cd "valkey-${VALKEY_VERSION}"
+          make -j"$(sysctl -n hw.ncpu)" BUILD_TLS=no MALLOC=libc MACOSX_DEPLOYMENT_TARGET=14.0
+
+      - name: Check and package
+        id: package
+        run: |
+          set -e
+          src="valkey-${VALKEY_VERSION}/src"
+          for binary in valkey-server valkey-cli; do
+            if otool -L "$src/$binary" | tail -n +2 | grep -v -E '^\s+/usr/lib/|^\s+/System/'; then
+              echo "$binary links to a library outside the system"; exit 1
+            fi
+          done
+          "$src/valkey-server" --version
+          "$src/valkey-server" --port 0 --unixsocket "$RUNNER_TEMP/v.sock" --daemonize yes --dir "$RUNNER_TEMP"
+          sleep 1
+          test "$("$src/valkey-cli" -s "$RUNNER_TEMP/v.sock" ping)" = "PONG"
+          "$src/valkey-cli" -s "$RUNNER_TEMP/v.sock" shutdown nosave || true
+          mkdir -p dist/bin
+          cp "$src/valkey-server" "$src/valkey-cli" dist/bin/
+          cp "valkey-${VALKEY_VERSION}/COPYING" dist/
+          name="warren-valkey-${VALKEY_VERSION}-macos-${{ matrix.arch }}.tar.gz"
+          tar -czf "$name" -C dist bin COPYING
+          sum=$(shasum -a 256 "$name" | cut -d' ' -f1)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "$sum  $name" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.name }}
+
+      - name: Publish release asset
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'publish')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="valkey-${VALKEY_VERSION}"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" \
+            --prerelease --title "Valkey ${VALKEY_VERSION}" \
+            --notes "Valkey ${VALKEY_VERSION} (BSD-3-Clause) built from source for Warren. See specs/017-redis-and-mailpit.md."
+          gh release upload "$tag" "${{ steps.package.outputs.name }}" -R "$GITHUB_REPOSITORY" --clobber

@@ -21,7 +21,7 @@ One row is one spec is one PR. Mockup: https://claude.ai/artifact/QdJZC1qARd8Sbc
 | 014 | GitHub import and env/secret prompts | 3 Add site |
 | 015 | Process manager: starting sites, PHP and static serving, `ServiceDriver` interface (native) | 4 Services |
 | 016 | PostgreSQL and MySQL | 4 Services |
-| 017 | Redis, Mailpit, MinIO | 4 Services |
+| 017 | Redis (Valkey) and Mailpit; MinIO dropped (no maintained binaries) | 4 Services |
 | 018 | Service catalog as data | 4 Services |
 | 019 | Container driver and docker-compose mapping | 4 Services |
 | 020 | MCP server: read tools | 5 Agents |
@@ -30,7 +30,7 @@ One row is one spec is one PR. Mockup: https://claude.ai/artifact/QdJZC1qARd8Sbc
 | 023 | `ShareProvider` interface and Share UI | 6 Sharing |
 | 024 | Tailscale provider | 6 Sharing |
 | 025 | Relay server (open source, self-hostable) and accounts | 6 Sharing |
-| 026 | Cloudflare provider: shared domain, hosted or self-hosted | 6 Sharing |
+| 026 | Cloudflare provider: quick links, and your own domain through your Cloudflare account (self-hosted; the hosted mode comes with 025) | 6 Sharing |
 | 027 | Free-tier limits and abuse controls | 6 Sharing |
 | 028 | Custom domains and billing for hosted Relay | 6 Sharing |
 | 029 | Storage accounting (measure only) | 7 Storage |
@@ -50,6 +50,7 @@ One row is one spec is one PR. Mockup: https://claude.ai/artifact/QdJZC1qARd8Sbc
 | 043 | Background proxy and DNS (launchd) and real state in the app | 1 Core |
 | 044 | Setup wizard: first-run setup from the app, no terminal | 1 Core |
 | 045 | App catalog: browse and start from ready-made apps (Next.js and other starters), as data | 3 Add site |
+| 046 | Laravel stack: queue, scheduler, Vite and Reverb beside the site | 4 Services |
 | 047 | Scratchpad: run PHP and TypeScript snippets, alone or inside a site | 4 Services |
 
 ## Notes
@@ -57,7 +58,7 @@ One row is one spec is one PR. Mockup: https://claude.ai/artifact/QdJZC1qARd8Sbc
 - **App catalog (045).** A browsable catalog of starter apps (for example the Next.js starters and templates Vercel publishes, Laravel and Vite starters, WordPress) shown in the Add-site flow, with search and categories. Entries are data in the repo, like the service catalog (018), not code: each names the source repo or template, the runtime it needs, the services it wants and the commands to set it up. It builds on 011 and 012, and replaces the fixed template list in 013, which then covers only blank projects. Before writing the spec, survey existing sources (Vercel's template gallery, `create-next-app`, `giget` and `degit` for fetching a template, framework starter lists) and reuse them instead of keeping our own copies. Starters come from repos the user did not write, so running their setup commands needs the per-command consent from 000.
 
 - **Build order change.** 043 and 044 come right after 006 and before 007. Specs 004 to 006 built the engine and a CLI. Until 043 and 044 land, a user cannot actually use them from the app. Everything after that should arrive with its app surface (see the *App first* principle in 000).
-- 025 and 026 implement the same `ShareProvider` in two modes: **hosted** (uses the Warren API) and **self-hosted** (user's own Relay server, or their own Cloudflare account directly). The app has one setting: *Relay endpoint*.
+- 025 and 026 implement the same `ShareProvider` in two modes: **hosted** (uses the Warren API) and **self-hosted** (user's own Relay server, or their own Cloudflare account directly). The app has one setting: *Relay endpoint*. 026 shipped the self-hosted Cloudflare mode and account-free quick links; the hosted Cloudflare mode on a shared Warren domain comes with 025.
 - 024 (Tailscale) needs no backend and can ship before 025.
 - 029 should land before 031 so hibernation decisions are based on real numbers.
 - Phase 9 builds on the service manager (015, 016, 017). A site's `[services]` entry in `.warren.toml` becomes a ready-made connection, so a database is one click from the site that uses it. It also reaches databases outside Warren (any host, with credentials in the Keychain) after 037.

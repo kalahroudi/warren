@@ -102,7 +102,7 @@ public struct PlanRunner: Sendable {
     /// The steps a run would handle: on by default (or ticked), not done, not waiting, and not the site step.
     public static func selectedSteps(_ plan: SetupPlan, optional: Set<String> = []) -> [PlanStep] {
         plan.steps.filter { step in
-            guard step.kind != .site, step.kind != .service else { return false }
+            guard step.kind != .site else { return false }
             if case .waiting = step.state {
                 return false
             }
@@ -186,6 +186,7 @@ public struct PlanRunner: Sendable {
             case .packageManager: try await installTool(step, emit: emit)
             case .envFile: try copyEnvFile(plan: plan, emit: emit)
             case .envValues: try await fillEnvValues(step, plan: plan, values: values, emit: emit)
+            case .service: try await prepareService(step, plan: plan, emit: emit)
             case .application where step.command == nil: try createSQLiteFile(emit: emit)
             default:
                 guard let command = step.command else { return .skipped("nothing to run") }
@@ -260,6 +261,41 @@ public struct PlanRunner: Sendable {
             "Saved \(saved.count) value\(saved.count == 1 ? "" : "s") to .env")
         if let command = step.memoryCommand {
             try? SetupRunStore(paths: paths).record(site: site.id, step: step.id, command: command)
+        }
+    }
+
+    /// Installs and starts the service, creates the site's database, and points `.env` at it (specs 016 and 017).
+    private func prepareService(
+        _ step: PlanStep,
+        plan: SetupPlan,
+        emit: @escaping @Sendable (String) -> Void
+    ) async throws {
+        guard let kind = step.payload["service"].flatMap(ServiceKind.init(rawValue:)) else {
+            throw ServiceError.notOffered(step.title)
+        }
+        let target = directory.appendingPathComponent(".env")
+        let current = FileManager.default.fileExists(atPath: target.path) ? EnvFile(contentsOf: target) : nil
+        // A database name the user already chose in .env is kept; an example's default is replaced by one per site.
+        let example = plan.env.example.map { directory.appendingPathComponent($0) }
+        let exampleName = example.map { EnvFile(contentsOf: $0) }?["DB_DATABASE"]
+        let chosen = current?["DB_DATABASE"].flatMap { name in
+            name.isEmpty || name == exampleName || !ServiceRecipe.isValidDatabaseName(name)
+                || ServiceRecipe.wellKnownDefaults["DB_DATABASE"]?.contains(name.lowercased()) == true ? nil : name
+        }
+        let values = try await ServiceManager(paths: paths).prepare(
+            kind, line: step.payload["line"], siteID: site.id, database: chosen, onProgress: emit
+        )
+        guard current != nil else {
+            emit("No .env to update")
+            return
+        }
+        let written = try EnvEditor.point(
+            values, file: target, example: example, defaults: ServiceRecipe.wellKnownDefaults
+        )
+        emit(written.isEmpty ? ".env already points at it" : "Set \(written.joined(separator: ", ")) in .env")
+        if written.contains(where: { $0.hasPrefix("DB_") || $0 == "DATABASE_URL" }) {
+            // A new database has no tables yet, so migrations count as not run.
+            try? SetupRunStore(paths: paths).forget(site: site.id, step: "migrate")
         }
     }
 

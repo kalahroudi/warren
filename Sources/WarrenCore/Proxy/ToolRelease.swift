@@ -144,3 +144,27 @@ public extension ToolRelease {
         URL(string: "https://github.com/astral-sh/uv/releases/download/0.13.1/\(file)")!
     }
 }
+
+public extension ToolRelease {
+    /// cloudflared, the connector that carries a shared site to Cloudflare (spec 026). Installed when a site is first
+    /// shared through Cloudflare.
+    static let cloudflared = ToolRelease(
+        name: "cloudflared",
+        version: "2026.11.0",
+        binaryName: "cloudflared",
+        assets: [
+            .arm64: ToolAsset(
+                url: cloudflaredURL("cloudflared-darwin-arm64.tgz"),
+                checksum: .sha256("8c2f90277ef06a6080bb40b964d33f09f1188102f8798f2e344174b6cf41accf")
+            ),
+            .intel: ToolAsset(
+                url: cloudflaredURL("cloudflared-darwin-amd64.tgz"),
+                checksum: .sha256("8a59d51120cebbe902f0a8d6e1b7a7fd4f9a5bb4dcb3e0f05872483e75e7db6b")
+            ),
+        ]
+    )
+
+    private static func cloudflaredURL(_ file: String) -> URL {
+        URL(string: "https://github.com/cloudflare/cloudflared/releases/download/2026.11.0/\(file)")!
+    }
+}

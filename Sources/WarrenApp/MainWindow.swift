@@ -7,6 +7,7 @@ struct MainWindowView: View {
     @ObservedObject var runtimes: RuntimesModel
     @ObservedObject var setupRun: SetupRunModel
     @ObservedObject var siteRun: SiteRunModel
+    @ObservedObject var share: ShareModel
     let addSite: () -> Void
     let openScratchpad: (String?) -> Void
 
@@ -54,6 +55,9 @@ struct MainWindowView: View {
             }
             .interactiveDismissDisabled()
         }
+        .sheet(item: $share.sheet) { target in
+            ShareSheet(target: target, share: share) { share.sheet = nil }
+        }
         .sheet(item: $setupRun.pendingApproval) { approval in
             ApprovalSheet(approval: approval) { approved, trust in
                 setupRun.resolve(approval, approved: approved, trust: trust)
@@ -66,7 +70,7 @@ struct MainWindowView: View {
     private var detail: some View {
         switch model.section {
         case .sites: SitesView(
-                model: model, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, addSite: addSite,
+                model: model, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, share: share, addSite: addSite,
                 openScratchpad: { openScratchpad($0) }
             )
         case .services: ServicesView(model: model)

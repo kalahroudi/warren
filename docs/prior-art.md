@@ -12,13 +12,13 @@ Warren should be built from stable, existing parts. This list is a starting poin
 | Framework and project detection | Nixpacks and Railpack detectors, buildpacks, `package.json` and lockfile heuristics | Own small detector table for dev commands (decided in 010): Railpack and Nixpacks only produce production container plans | 010, 011 |
 | Reverse proxy and local HTTPS | Caddy (automatic HTTPS, internal CA, admin API for live config), mkcert plus a proxy | Caddy as a managed helper binary (decided in 005) | 005 |
 | Local DNS for custom domains | dnsmasq, macOS per-domain resolver files, `/etc/hosts` | CoreDNS with per-domain resolver files (decided in 006) | 006 |
-| Database and service binaries | Upstream release binaries, Homebrew bottles, Postgres.app-style builds, embedded-postgres binaries | Evaluate; prefer upstream binaries we verify by checksum | 015 to 018 |
+| Database and service binaries | Upstream release binaries, Homebrew bottles, Postgres.app-style builds, embedded-postgres binaries | theseus-rs PostgreSQL builds, Oracle's MySQL archive, Mailpit's releases, Valkey built by our workflow; all SHA-256 pinned (decided in 016, 017) | 016 to 018 |
 | Compose files from imported repos | `docker compose config` (normalizes and validates), the Compose specification | Shell out to Compose, do not parse YAML ourselves | 019 |
 | Containers | Docker, OrbStack, Podman, Apple's `container` | Drive whichever is installed through its CLI | 019 |
 | MCP server | Official Swift MCP SDK | The SDK | 020 |
 | Updates | Sparkle | Sparkle (decided in 003) | 003 |
 | Tailscale sharing | The `tailscale` CLI and LocalAPI (`serve`, `funnel`) | The user's own Tailscale client | 024 |
-| Cloudflare sharing | `cloudflared`, the Cloudflare Tunnel and DNS APIs | Do not invent a tunnel protocol | 026 |
+| Cloudflare sharing | `cloudflared`, quick tunnels, the Cloudflare Tunnel, DNS and Access APIs | cloudflared pinned by SHA-256, quick tunnels without an account, a remotely managed tunnel plus DNS and Access through the API with a Keychain-held token (decided in 026) | 026 |
 | Database browser | libpq and the MySQL client library for drivers, existing open-source clients for UX reference and possible embedding | Evaluate before building a grid and query editor from scratch | 037 to 040 |
 | Import and export | `pg_dump`, `mysqldump`, CSV libraries | The vendors' own tools | 041 |
 | Scratchpad runners | PsySH and `artisan tinker`, Node's REPL, Node's type stripping, tsx, Bun | Own small runner around PHP's `eval` and an ES module prelude; Laravel booted as tinker boots it; VarDumper for values; Node's type stripping, or the project's tsx (decided in 047) | 047 |

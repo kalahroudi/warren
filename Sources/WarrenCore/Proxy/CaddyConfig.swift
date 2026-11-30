@@ -34,6 +34,8 @@ public struct ProxyRoute: Equatable, Sendable {
     public let siteID: String
     public let domains: [String]
     public let target: ProxyTarget
+    /// The port of the site's WebSocket server (Reverb), which gets the site's `/app` and `/apps` paths.
+    public var realtimePort: Int?
 }
 
 public struct ProxySkippedSite: Equatable, Sendable {
@@ -110,7 +112,10 @@ public enum CaddyConfig {
     public static let reservedDomains: Set = [selfCheckDomain]
 
     /// Builds the routes and Caddy JSON for the given sites. Output is sorted, so the same input gives the same config.
-    public static func plan(sites: [ResolvedSite], ports: ProxyPorts, paths: WarrenPaths) throws -> ProxyPlan {
+    /// `shares` maps a shared site's id to its loopback share port (spec 026).
+    public static func plan(
+        sites: [ResolvedSite], ports: ProxyPorts, paths: WarrenPaths, shares: [String: Int] = [:]
+    ) throws -> ProxyPlan {
         for port in [ports.http, ports.https] where !(1 ... 65535).contains(port) {
             throw ProxyError.invalidPort(port)
         }
@@ -121,7 +126,12 @@ public enum CaddyConfig {
         var skipped: [ProxySkippedSite] = []
         for site in sites.sorted(by: { $0.id < $1.id }) {
             switch SiteServing.target(for: site, paths: paths) {
-            case let .success(target): routes.append(ProxyRoute(siteID: site.id, domains: site.domains, target: target))
+            case let .success(target):
+                let marker = try? String(contentsOf: paths.realtimeMarker(site.id), encoding: .utf8)
+                routes.append(ProxyRoute(
+                    siteID: site.id, domains: site.domains, target: target,
+                    realtimePort: marker.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                ))
             case let .failure(reason): skipped.append(ProxySkippedSite(
                     siteID: site.id,
                     domains: site.domains,
@@ -129,16 +139,30 @@ public enum CaddyConfig {
                 ))
             }
         }
-        let json = try render(routes: routes, stopped: skipped, ports: ports, paths: paths, socket: socket)
+        var servers = shareServers(routes: routes, stopped: skipped, shares: shares)
+        servers["warren"] = ["listen": [":\(ports.https)"], "routes": siteRoutes(routes: routes, stopped: skipped)]
+        let json = try render(
+            servers: servers, domains: [selfCheckDomain] + routes.flatMap(\.domains) + skipped.flatMap(\.domains),
+            ports: ports, paths: paths, socket: socket
+        )
         return ProxyPlan(routes: routes, skipped: skipped, configJSON: json)
     }
 
     /// The handlers for one site. PHP follows what Caddy's `php_fastcgi` directive expands to: try the file, then the
     /// directory's `index.php`, then `index.php`, and send `.php` requests to FPM; everything else is a file.
-    static func handlers(for target: ProxyTarget) -> [[String: Any]] {
+    ///
+    /// `sharedAs` is set for a share server (spec 026): requests arrived over HTTPS at Cloudflare and come in as plain
+    /// HTTP from cloudflared, with the public name as Host. PHP is told the request was HTTPS on 443, so frameworks
+    /// build `https` links. A dev server gets the site's local name as Host, because servers such as Vite refuse
+    /// names they were not told about; the public name stays in `X-Forwarded-Host`.
+    static func handlers(for target: ProxyTarget, sharedAs localName: String? = nil) -> [[String: Any]] {
         switch target {
         case let .server(port):
-            return [["handler": "reverse_proxy", "upstreams": [["dial": "localhost:\(port)"]]]]
+            var proxy: [String: Any] = ["handler": "reverse_proxy", "upstreams": [["dial": "localhost:\(port)"]]]
+            if let localName {
+                proxy["headers"] = ["request": ["set": ["Host": [localName]]]]
+            }
+            return [proxy]
         case let .staticFiles(root):
             return [["handler": "file_server", "root": root, "index_names": ["index.html"]]]
         case let .php(socket, root):
@@ -147,6 +171,10 @@ public enum CaddyConfig {
                 "try_files": ["{http.request.uri.path}", "{http.request.uri.path}/index.php", "index.php"],
                 "split_path": [".php"],
             ]
+            var transport: [String: Any] = ["protocol": "fastcgi", "root": root, "split_path": [".php"]]
+            if localName != nil {
+                transport["env"] = ["HTTPS": "on", "SERVER_PORT": "443", "REQUEST_SCHEME": "https"]
+            }
             return [[
                 "handler": "subroute",
                 "routes": [
@@ -159,7 +187,7 @@ public enum CaddyConfig {
                         "handle": [[
                             "handler": "reverse_proxy",
                             "upstreams": [["dial": "unix/\(socket)"]],
-                            "transport": ["protocol": "fastcgi", "root": root, "split_path": [".php"]],
+                            "transport": transport,
                         ]],
                         "terminal": true,
                     ],
@@ -169,27 +197,34 @@ public enum CaddyConfig {
         }
     }
 
-    private static func render(routes: [ProxyRoute], stopped: [ProxySkippedSite], ports: ProxyPorts,
-                               paths: WarrenPaths, socket: URL) throws -> String
-    {
+    private static func siteRoutes(routes: [ProxyRoute], stopped: [ProxySkippedSite]) -> [[String: Any]] {
         let localOnly: [String: Any] = ["remote_ip": ["ranges": loopback]]
         let selfCheck: [String: Any] = [
             "match": [["host": [selfCheckDomain], "remote_ip": ["ranges": loopback]]],
             "handle": [["handler": "static_response", "status_code": 200, "body": selfCheckBody]],
             "terminal": true,
         ]
-        var httpRoutes: [[String: Any]] = [selfCheck] + routes.map { route in
-            [
+        var httpRoutes: [[String: Any]] = [selfCheck] + routes.flatMap { route -> [[String: Any]] in
+            let realtime: [[String: Any]] = route.realtimePort.map { port in
+                [[
+                    "match": [[
+                        "host": route.domains, "path": ["/app/*", "/apps/*"], "remote_ip": ["ranges": loopback],
+                    ]],
+                    "handle": handlers(for: .server(port: port)),
+                    "terminal": true,
+                ]]
+            } ?? []
+            return realtime + [[
                 "match": [["host": route.domains, "remote_ip": ["ranges": loopback]]],
                 "handle": handlers(for: route.target),
                 "terminal": true,
-            ]
+            ]]
         }
         // A site that is not running still gets its certificate and a plain page, instead of a browser error.
         httpRoutes += stopped.filter { !$0.domains.isEmpty }.map { site in
             [
                 "match": [["host": site.domains, "remote_ip": ["ranges": loopback]]],
-                "handle": [["handler": "static_response", "status_code": 503, "body": notRunningBody]],
+                "handle": [notRunning],
                 "terminal": true,
             ]
         }
@@ -202,14 +237,44 @@ public enum CaddyConfig {
             "handle": [["handler": "static_response", "status_code": 404, "body": "Warren: no such site"]],
             "terminal": true,
         ])
+        return httpRoutes
+    }
 
-        let domains = [selfCheckDomain] + routes.flatMap(\.domains) + stopped.flatMap(\.domains)
+    private static var notRunning: [String: Any] {
+        ["handler": "static_response", "status_code": 503, "body": notRunningBody]
+    }
+
+    /// One plain-HTTP server per shared site, on its loopback share port, for cloudflared to connect to. Any Host is
+    /// accepted (the public name is whatever the tunnel says). Automatic HTTPS is off, since Cloudflare holds the
+    /// public certificate, and loopback is a trusted proxy so cloudflared's `X-Forwarded-*` headers reach the site.
+    static func shareServers(
+        routes: [ProxyRoute], stopped: [ProxySkippedSite], shares: [String: Int]
+    ) -> [String: Any] {
+        var servers: [String: Any] = [:]
+        for (siteID, port) in shares {
+            let handle: [[String: Any]]
+            if let route = routes.first(where: { $0.siteID == siteID }) {
+                handle = handlers(for: route.target, sharedAs: route.domains.first ?? siteID)
+            } else if stopped.contains(where: { $0.siteID == siteID }) {
+                handle = [notRunning]
+            } else {
+                continue
+            }
+            servers["share-\(siteID)"] = [
+                "listen": ["127.0.0.1:\(port)"],
+                "routes": [["handle": handle, "terminal": true]],
+                "automatic_https": ["disable": true],
+                "trusted_proxies": ["source": "static", "ranges": loopback],
+            ]
+        }
+        return servers
+    }
+
+    private static func render(
+        servers: [String: Any], domains: [String], ports: ProxyPorts, paths: WarrenPaths, socket: URL
+    ) throws -> String {
         var apps: [String: Any] = [
-            "http": [
-                "http_port": ports.http,
-                "https_port": ports.https,
-                "servers": ["warren": ["listen": [":\(ports.https)"], "routes": httpRoutes]],
-            ],
+            "http": ["http_port": ports.http, "https_port": ports.https, "servers": servers],
             // Warren never lets Caddy touch the system keychain. Trust is an explicit user action.
             "pki": ["certificate_authorities": ["local": ["install_trust": false]]],
         ]

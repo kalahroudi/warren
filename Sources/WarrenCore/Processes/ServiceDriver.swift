@@ -38,10 +38,12 @@ public struct ServiceInstance: Equatable, Sendable {
     public let dataDirectory: URL
     public let readiness: ServiceReadiness
     public let connection: ServiceConnection?
+    /// Seconds launchd waits after SIGTERM before it kills the service. Databases get longer to flush.
+    public let stopTimeout: Int
 
     public init(
         id: String, name: String, program: String, arguments: [String] = [], environment: [String: String] = [:],
-        dataDirectory: URL, readiness: ServiceReadiness, connection: ServiceConnection? = nil
+        dataDirectory: URL, readiness: ServiceReadiness, connection: ServiceConnection? = nil, stopTimeout: Int = 5
     ) {
         self.id = id
         self.name = name
@@ -51,6 +53,7 @@ public struct ServiceInstance: Equatable, Sendable {
         self.dataDirectory = dataDirectory
         self.readiness = readiness
         self.connection = connection
+        self.stopTimeout = stopTimeout
     }
 }
 
@@ -92,7 +95,7 @@ public protocol ServiceDriver: Sendable {
 public struct NativeDriver: ServiceDriver {
     public let kind = "native"
     public let paths: WarrenPaths
-    private let host: JobHost
+    let host: JobHost
     private let timeout: TimeInterval
 
     public init(paths: WarrenPaths, launch: any LaunchControlling = LaunchCtl(), timeout: TimeInterval = 60) {
@@ -118,6 +121,11 @@ public struct NativeDriver: ServiceDriver {
     }
 
     public func status(of service: ServiceInstance) async -> ServiceState {
+        currentStatus(of: service)
+    }
+
+    /// The same answer without waiting, for the app's regular refresh.
+    public func currentStatus(of service: ServiceInstance) -> ServiceState {
         guard host.hasPlist(stem: stem(service)), let info = host.info(label: label(service)) else { return .stopped }
         guard info.running else { return .crashed(exitCode: info.lastExit) }
         return isReady(service) ? .running : .starting
@@ -129,10 +137,11 @@ public struct NativeDriver: ServiceDriver {
         default: break
         }
         try FileManager.default.createDirectory(at: service.dataDirectory, withIntermediateDirectories: true)
-        let job = ManagedJob(
+        var job = ManagedJob(
             label: label(service), stem: stem(service), program: service.program, arguments: service.arguments,
             environment: service.environment, directory: service.dataDirectory.path, logFile: logs(of: service)
         )
+        job.exitTimeout = service.stopTimeout
         try host.start(job)
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

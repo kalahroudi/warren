@@ -44,9 +44,15 @@ just warren site setup <id>    # run a site's plan, asking before project code
 just warren site start <id>    # start a site; see docs/running-sites.md
 just warren site new --blank node demo   # new project; see docs/new-projects.md
 just warren site clone acme/shop         # import a repo; see docs/github-import.md
+just warren share status                 # shared sites and their links; see docs/sharing.md
+just warren share quick <id>             # public trycloudflare.com link, no account
+just warren share domain <id> --host <name>.example.com [--access-email a@b.c]   # needs: warren share cloudflare connect
+just warren share stop <id>
+just warren service list                 # PostgreSQL, MySQL, Redis, Mailpit; see docs/services.md
+just warren site processes <id>          # queue, scheduler, Vite, Reverb; see docs/laravel.md
 just warren scratch run --lang php -     # run a snippet; --site <id> runs it inside a site; see docs/scratchpad.md
 ```
 
-The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|add|setup|scratchpad|popover` opens a window (or the popover) at launch.
+The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|services|add|setup|scratchpad|popover` opens a window (or the popover) at launch.
 
 `just check` is the single gate and needs a matching Xcode toolchain (accept the Xcode license first: `sudo xcodebuild -license accept`). `just dev` builds with SwiftPM and launches the app.

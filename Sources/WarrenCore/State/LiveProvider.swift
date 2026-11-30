@@ -11,11 +11,13 @@ public final class LiveProvider: StateProvider {
     private let preview = FixtureProvider()
     private let assessor: SetupAssessor
     private let processes: SiteProcesses
+    private let services: ServiceManager
     private var notice: String?
 
     public init(paths: WarrenPaths, network: NetworkServices? = nil, processes: SiteProcesses? = nil) {
         self.paths = paths
         self.processes = processes ?? SiteProcesses(paths: paths)
+        services = ServiceManager(paths: paths)
         let network = network ?? NetworkServices(paths: paths)
         self.network = network
         assessor = SetupAssessor(paths: paths, network: network)
@@ -25,6 +27,7 @@ public final class LiveProvider: StateProvider {
         var snapshot = preview.snapshot()
         let sites = liveSites()
         snapshot.sites = sites
+        snapshot.services = services.currentServices()
         snapshot.runtimeGroups = []
         snapshot
             .activeRuntimes = Set(sites.flatMap { $0.runtime.components(separatedBy: ", ") }
@@ -42,15 +45,28 @@ public final class LiveProvider: StateProvider {
             canPause: paused || network.proxy.isInstalled || network.dns.isInstalled
         )
         snapshot.isLive = true
-        snapshot.previewSections = ["Services", "Agents", "Storage"]
+        snapshot.previewSections = ["Agents", "Storage"]
         return snapshot
     }
 
     /// Starting needs the user's answer to an approval, so the app does it through `SiteRunModel`.
     public func setSite(_: String, running _: Bool) {}
 
+    /// Starting waits for the server, so it runs in the background; a failure shows as the notice.
     public func setService(_ id: String, running: Bool) {
-        preview.setService(id, running: running)
+        notice = nil
+        let services = services
+        Task { @MainActor [weak self] in
+            do {
+                if running {
+                    try await services.start(id)
+                } else {
+                    try await services.stop(id)
+                }
+            } catch {
+                self?.notice = "\(running ? "Could not start" : "Could not stop") \(id): \(error.localizedDescription)"
+            }
+        }
     }
 
     /// Pause stops the background proxy and DNS server and keeps them off, including across logins, until resumed.
@@ -83,6 +99,7 @@ public final class LiveProvider: StateProvider {
 
     private func liveSites() -> [Site] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let sharing = SiteSharing(paths: paths)
         return ((try? SiteRegistry(paths: paths).list()) ?? []).map { site in
             let runtime = RuntimeResolver.requirements(for: site).map(\.label).joined(separator: ", ")
             let label = runtime.isEmpty ? Self.noRuntime : runtime
@@ -97,7 +114,7 @@ public final class LiveProvider: StateProvider {
                 detail: port.map { ":\($0)" } ?? Self.detail(for: detection),
                 path: site.path.hasPrefix(home) ? "~" + site.path.dropFirst(home.count) : site.path,
                 state: run.state,
-                relayURL: nil,
+                shareURL: sharing.status(of: site.id).url,
                 startLine: detection.id == nil && detection.command == nil ? "" : detection.startLine,
                 managed: run.managed,
                 exitCode: run.exitCode

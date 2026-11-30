@@ -4,8 +4,12 @@ import Foundation
 
 public extension WarrenPaths {
     /// The files of a site's running pieces, all in the run folder.
+    /// A Unix socket path is limited to 104 bytes, so under a long Warren folder it moves to the system's temporary
+    /// folder, named for this user.
     func phpSocket(_ siteID: String) -> URL {
-        runDirectory.appendingPathComponent("php-\(siteID).sock")
+        let preferred = runDirectory.appendingPathComponent("php-\(siteID).sock")
+        guard preferred.path.utf8.count >= 100 else { return preferred }
+        return URL(fileURLWithPath: "/tmp/warren-\(getuid())-php-\(siteID).sock")
     }
 
     func phpConfig(_ siteID: String) -> URL {

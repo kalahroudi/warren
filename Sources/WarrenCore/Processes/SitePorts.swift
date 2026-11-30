@@ -62,15 +62,20 @@ public struct SitePorts: Sendable {
             ) }
             return explicit
         }
+        return try keep(for: site.id)
+    }
+
+    /// The kept port for any key, such as a site's id or `<site>.reverb` for one of its companions.
+    public func keep(for key: String) throws -> Int {
         var contents = load()
-        if let kept = contents.ports[site.id], isFree(kept) {
+        if let kept = contents.ports[key], isFree(kept) {
             return kept
         }
-        let others = Set(contents.ports.filter { $0.key != site.id }.values)
+        let others = Set(contents.ports.filter { $0.key != key }.values)
         guard let port = Self.range.first(where: { !others.contains($0) && isFree($0) }) else {
             throw SitePortError.noneFree
         }
-        contents.ports[site.id] = port
+        contents.ports[key] = port
         try save(contents)
         return port
     }
@@ -78,7 +83,9 @@ public struct SitePorts: Sendable {
     /// Forgets the site's port, when the site is removed.
     public func forget(_ siteID: String) {
         var contents = load()
-        guard contents.ports.removeValue(forKey: siteID) != nil else { return }
+        let keys = contents.ports.keys.filter { $0 == siteID || $0.hasPrefix(siteID + ".") }
+        guard !keys.isEmpty else { return }
+        keys.forEach { contents.ports.removeValue(forKey: $0) }
         try? save(contents)
     }
 

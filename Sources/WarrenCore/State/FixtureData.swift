@@ -24,15 +24,15 @@ extension FixtureProvider {
 
     private static let demoSites = [
         Site(id: "acme", domain: "acme.test", stack: "Next.js", runtime: "Node 22", detail: ":3000",
-             path: "~/Sites/acme-store", state: .running, relayURL: "https://acme-store.warren.run"),
+             path: "~/Sites/acme-store", state: .running, shareURL: "https://quiet-otter-lamp.trycloudflare.com"),
         Site(id: "api", domain: "api.acme.test", stack: "Hono", runtime: "Bun 1.2", detail: ":8787",
-             path: "~/Sites/acme-api", state: .running, relayURL: nil),
+             path: "~/Sites/acme-api", state: .running, shareURL: nil),
         Site(id: "docs", domain: "docs.dev", stack: "SvelteKit", runtime: "Node 22", detail: "hibernated",
-             path: "~/Sites/docs", state: .hibernated, relayURL: nil),
+             path: "~/Sites/docs", state: .hibernated, shareURL: nil),
         Site(id: "billing", domain: "billing.test", stack: "Laravel", runtime: "PHP 8.4", detail: "php-fpm",
-             path: "~/Sites/billing", state: .running, relayURL: nil),
+             path: "~/Sites/billing", state: .running, shareURL: nil),
         Site(id: "scraper", domain: "scraper.local", stack: "FastAPI", runtime: "Python 3.13", detail: ":8000",
-             path: "~/Sites/scraper", state: .running, relayURL: nil),
+             path: "~/Sites/scraper", state: .running, shareURL: nil),
     ]
 
     private static let demoServices = [

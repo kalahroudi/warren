@@ -8,10 +8,20 @@ usage: warren site start <site> [--yes]
        warren site stop <site>
        warren site restart <site> [--yes]
        warren site status [<site>] [--json]
-       warren site logs <site> [-n <lines>] [--follow]
+       warren site logs <site> [<process>] [-n <lines>] [--follow]
+       warren site processes <site> [--json]
+       warren site process <site> <name> on|off [--yes]
 
   start asks before it runs the project's start command, unless the command is already trusted or --yes is given.
 """
+
+private struct ProcessLine: Encodable {
+    let name: String
+    let title: String
+    let command: String
+    let enabled: Bool
+    let state: String
+}
 
 private struct SiteStatusLine: Encodable {
     let id: String
@@ -51,8 +61,32 @@ func runSiteProcess(_ verb: String, _ arguments: [String], paths: WarrenPaths) a
     case "stop":
         try processes.stop(site)
         print("stopped \(site.id)")
+    case "logs" where positional.count > 1:
+        processes.companionLines(site.id, positional[1], count: lineCount).forEach { print($0) }
     case "logs":
         try followLogs(site, processes: processes, count: lineCount, follow: flags.contains("--follow"))
+    case "processes":
+        let lines = processes.companions(of: site).map {
+            ProcessLine(name: $0.id, title: $0.companion.title, command: $0.companion.command, enabled: $0.enabled,
+                        state: $0.state.word)
+        }
+        if flags.contains("--json") {
+            printJSON(lines)
+        } else if lines.isEmpty {
+            print("\(site.id) has no processes besides its server")
+        } else {
+            for line in lines {
+                print("\(line.name)  \(line.enabled ? "on " : "off")  \(line.state)  \(line.command)")
+            }
+        }
+    case "process":
+        guard positional.count == 3, ["on", "off"].contains(positional[2]) else { throw CLIError(siteRunUsage) }
+        let assumeYes = flags.contains("--yes")
+        try await processes.setCompanion(
+            positional[1], enabled: positional[2] == "on", site: site,
+            approve: { askForApproval($0, assumeYes: assumeYes) }
+        )
+        print("\(positional[1]) is \(positional[2])")
     default:
         throw CLIError(siteRunUsage)
     }

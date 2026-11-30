@@ -103,6 +103,33 @@ public enum EnvEditor {
         return written
     }
 
+    /// Points a site at a service Warren runs. Only variables the file already lists are written, and only where the
+    /// value is still empty, a placeholder, what the example file says, or a well-known default (`known`), so a value
+    /// the user chose is never replaced.
+    /// Empty values are written too (a database user with no password). Returns the names that changed.
+    @discardableResult
+    public static func point(
+        _ values: [String: String], file: URL, example: URL?, defaults known: [String: Set<String>] = [:]
+    ) throws -> [String] {
+        let original = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let current = EnvFile(original)
+        let defaults = example.map { EnvFile(contentsOf: $0) }
+        var lines = original.components(separatedBy: "\n")
+        var written: [String] = []
+        for (name, value) in values.sorted(by: { $0.key < $1.key }) {
+            guard let existing = current[name], existing != value,
+                  existing.isEmpty || EnvFile.isPlaceholder(existing) || existing == defaults?[name] || existing == "null"
+                  || known[name]?.contains(existing.lowercased()) == true,
+                  let index = lines.lastIndex(where: { isAssignment($0, of: name) }) else { continue }
+            let prefix = lines[index].trimmingCharacters(in: .whitespaces).hasPrefix("export ") ? "export " : ""
+            lines[index] = "\(prefix)\(name)=\(quoted(value))"
+            written.append(name)
+        }
+        guard !written.isEmpty else { return [] }
+        try lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        return written
+    }
+
     private static func isAssignment(_ line: String, of name: String) -> Bool {
         var text = line.trimmingCharacters(in: .whitespaces)
         if text.hasPrefix("export ") {

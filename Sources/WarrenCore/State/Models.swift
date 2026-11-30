@@ -27,7 +27,8 @@ public struct Site: Identifiable, Hashable, Sendable {
     public let detail: String
     public let path: String
     public var state: RunState
-    public let relayURL: String?
+    /// The public link while the site is shared and live (specs 023 and 026).
+    public let shareURL: String?
     /// How the site is started or served, from framework detection. Empty when unknown.
     public var startLine = ""
     /// False for a server found running that Warren did not start, which Warren cannot stop.
@@ -42,6 +43,29 @@ public struct Service: Identifiable, Hashable, Sendable {
     public let port: Int
     public var running: Bool
     public let memoryMB: Int
+    /// Starting, running, stopped or stopped unexpectedly. Demo data only sets `running`.
+    public var state: RunState?
+    /// The full version, such as `18.7.0`.
+    public var version = ""
+    /// A connection string, or the web interface for a service that has one.
+    public var url: String?
+    /// The web interface, for a service that has one.
+    public var webURL: String?
+    /// Databases Warren created for sites: site id to name.
+    public var databases: [String: String] = [:]
+
+    public init(id: String, name: String, kind: String, port: Int, running: Bool, memoryMB: Int) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.port = port
+        self.running = running
+        self.memoryMB = memoryMB
+    }
+
+    public var runState: RunState {
+        state ?? (running ? .running : .stopped)
+    }
 }
 
 public struct RuntimeVersion: Identifiable, Hashable, Sendable {

@@ -11,6 +11,8 @@ final class SiteRunModel: ObservableObject {
     @Published private(set) var failures: [String: String] = [:]
     @Published private(set) var log: [String] = []
     @Published var pendingApproval: PendingApproval?
+    /// The site's companion processes (queue, scheduler, Vite, Reverb), for the Processes card.
+    @Published private(set) var companions: [String: [CompanionStatus]] = [:]
 
     private let paths: WarrenPaths
     private let enabled: Bool
@@ -65,6 +67,7 @@ final class SiteRunModel: ObservableObject {
             }.value
             busy.remove(id)
             failures[id] = outcome
+            await loadCompanions(id)
             onChange()
         }
     }
@@ -81,6 +84,31 @@ final class SiteRunModel: ObservableObject {
     func resolve(_ approval: PendingApproval, approved: Set<String>, trust: Bool) {
         pendingApproval = nil
         approval.continuation.resume(returning: PlanApproval(approved: approved, trust: trust))
+    }
+
+    /// Reads the site's companions and their state, for the Processes card.
+    func loadCompanions(_ id: String) async {
+        guard enabled else { return }
+        let paths = paths
+        let list = await Task.detached { () -> [CompanionStatus] in
+            guard let site = try? SiteRegistry(paths: paths).show(id: id) else { return [] }
+            return SiteProcesses(paths: paths).companions(of: site)
+        }.value
+        if companions[id] != list {
+            companions[id] = list
+        }
+    }
+
+    /// Switches a companion on or off. On starts it now when the site runs, asking first for a new command.
+    func setCompanion(_ name: String, enabled isOn: Bool, site id: String) {
+        run(id) { site, processes, approve in
+            try await processes.setCompanion(name, enabled: isOn, site: site, approve: approve)
+        }
+        Task { await loadCompanions(id) }
+    }
+
+    func companionLog(_ id: String, _ name: String) -> URL {
+        paths.companionLog(id, name)
     }
 
     /// Reads the end of the site's log, for the Logs card.

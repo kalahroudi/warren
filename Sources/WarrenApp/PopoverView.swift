@@ -20,9 +20,11 @@ struct PopoverView: View {
         VStack(spacing: 0) {
             header
             sites
-            if !snapshot.isLive {
+            if !snapshot.services.isEmpty {
                 Divider().padding(.horizontal, 16)
                 services
+            }
+            if !snapshot.isLive {
                 if !snapshot.activeRuntimes.isEmpty {
                     Divider().padding(.horizontal, 16)
                     runtimes
@@ -128,8 +130,8 @@ struct PopoverView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if site.relayURL != nil {
-                Chip(text: "Relay on", tint: .blue)
+            if site.shareURL != nil {
+                Chip(text: "Shared", tint: .blue)
             }
         }
         .padding(8)
@@ -168,8 +170,9 @@ struct PopoverView: View {
         }
     }
 
-    // MARK: - Demo-only sections
+    // MARK: - Services
 
+    /// A start and stop switch per installed service. Installing and setup stay in the main window.
     private var services: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionLabel(text: "Services")
@@ -193,6 +196,8 @@ struct PopoverView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
+
+    // MARK: - Demo-only sections
 
     private var runtimes: some View {
         HStack(spacing: 6) {
