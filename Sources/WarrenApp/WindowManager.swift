@@ -16,6 +16,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var mainWindow: NSWindow?
     private var setupWindow: NSWindow?
     private var addSiteWindow: NSWindow?
+    private var scratchpadWindow: NSWindow?
+    private lazy var scratchpad = ScratchpadModel(paths: .fromEnvironment())
 
     init(
         model: AppModel, setup: SetupModel, runtimes: RuntimesModel, setupRun: SetupRunModel, siteRun: SiteRunModel,
@@ -44,7 +46,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
                 setupRun: setupRun,
                 siteRun: siteRun,
                 share: share,
-                addSite: { [weak self] in self?.openAddSite() }
+                addSite: { [weak self] in self?.openAddSite() },
+                openScratchpad: { [weak self] siteID in self?.openScratchpad(siteID: siteID) }
             ))
             window.setContentSize(NSSize(width: 1100, height: 720))
             window.isReleasedWhenClosed = false
@@ -73,6 +76,27 @@ final class WindowManager: NSObject, NSWindowDelegate {
             setupWindow = window
         }
         show(setupWindow)
+    }
+
+    /// One Scratchpad window. Opening it from a site's page switches it to that site.
+    func openScratchpad(siteID: String? = nil) {
+        scratchpad.open(siteID: siteID)
+        if scratchpadWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 1000, height: 640),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Scratchpad"
+            window.contentViewController = NSHostingController(rootView: ScratchpadView(model: scratchpad))
+            window.setContentSize(NSSize(width: 1000, height: 640))
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            scratchpadWindow = window
+        }
+        show(scratchpadWindow)
     }
 
     /// A fresh window each time, so it never shows a previous folder.
@@ -137,9 +161,12 @@ final class WindowManager: NSObject, NSWindowDelegate {
             setup.stopWatching()
             setup.recordDismissal()
         }
+        if (notification.object as? NSWindow) === scratchpadWindow {
+            scratchpad.closed()
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            let open = [mainWindow, setupWindow, addSiteWindow].contains { $0?.isVisible == true }
+            let open = [mainWindow, setupWindow, addSiteWindow, scratchpadWindow].contains { $0?.isVisible == true }
             if !open {
                 NSApp.setActivationPolicy(.accessory)
             }

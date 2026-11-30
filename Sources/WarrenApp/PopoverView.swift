@@ -9,6 +9,7 @@ struct PopoverView: View {
     @ObservedObject var siteRun: SiteRunModel
     let openMain: () -> Void
     let openSetup: () -> Void
+    let openScratchpad: () -> Void
     let close: () -> Void
 
     private var snapshot: StateSnapshot {
@@ -57,6 +58,7 @@ struct PopoverView: View {
             }
             Menu {
                 Button("Open Warren") { openMain() }
+                Button("Open Scratchpad") { openScratchpad() }
                 Button("Set up Warren…") { openSetup() }
                 Divider()
                 Button("Quit Warren") { NSApplication.shared.terminate(nil) }
@@ -250,6 +252,13 @@ struct PopoverView: View {
                 Text(problem).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
+            Button { openScratchpad() } label: {
+                Label("Scratchpad ⌘J", systemImage: "curlybraces")
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("j")
+            .font(.system(size: 12, weight: .medium))
+            .help("Run PHP, TypeScript or JavaScript snippets, alone or inside a site")
             Button("Open Warren ⌘O") { openMain() }
                 .buttonStyle(.plain)
                 .keyboardShortcut("o")

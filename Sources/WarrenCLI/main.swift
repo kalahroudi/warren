@@ -27,6 +27,7 @@ usage: warren <command>
   share <command>              share a site on the internet through Cloudflare (see: warren share)
   service <command>            PostgreSQL, MySQL, Redis and Mailpit (see: warren service)
   setup status                 which setup steps are done
+  scratch run [--site <id>] [file]  run a PHP, TypeScript or JavaScript snippet (see: warren scratch)
   --version                    print the version
 
 Warren keeps its state in ~/Warren (override with WARREN_HOME).
@@ -243,6 +244,12 @@ case "share":
 case "service":
     do {
         try await runService(Array(arguments.dropFirst()), paths: .fromEnvironment())
+    } catch {
+        fail(error.localizedDescription)
+    }
+case "scratch":
+    do {
+        try await runScratch(Array(arguments.dropFirst()), paths: .fromEnvironment())
     } catch {
         fail(error.localizedDescription)
     }
