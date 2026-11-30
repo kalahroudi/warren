@@ -9,6 +9,7 @@ struct SitesView: View {
     @ObservedObject var runtimes: RuntimesModel
     @ObservedObject var setupRun: SetupRunModel
     @ObservedObject var siteRun: SiteRunModel
+    @ObservedObject var share: ShareModel
     let addSite: () -> Void
 
     var body: some View {
@@ -78,8 +79,8 @@ struct SitesView: View {
                 Text("\(site.stack) · \(site.runtime)").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
-            if site.relayURL != nil {
-                Chip(text: "Relay", tint: .blue)
+            if site.shareURL != nil {
+                Chip(text: "Shared", tint: .blue)
             }
             StatusDot(running: site.state == .running, warning: site.state == .crashed)
         }
@@ -102,7 +103,17 @@ struct SitesView: View {
         }
     }
 
+    /// The detail scrolls: its cards (a crash, the log, setup) can be taller than the window, and an unbounded
+    /// column there breaks the window's whole layout, leaving it blank.
     private func detail(_ site: Site) -> some View {
+        ScrollView {
+            detailContent(site).padding(20)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.warrenCard, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func detailContent(_ site: Site) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -124,7 +135,7 @@ struct SitesView: View {
             setupCard(site)
             processesCard(site)
             logsCard(site)
-            relayCard(site)
+            ShareCard(site: site, isLive: model.snapshot.isLive, share: share)
             HStack(spacing: 10) {
                 info("Framework", site.stack)
                 info("Runtime", site.runtime)
@@ -138,10 +149,7 @@ struct SitesView: View {
                     }
                 }
             }
-            Spacer()
         }
-        .padding(20)
-        .background(Color.warrenCard, in: RoundedRectangle(cornerRadius: 16))
     }
 
     /// What is left to do for the site, and the button to do it. During and after a run it shows live progress.
@@ -247,27 +255,6 @@ struct SitesView: View {
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-
-    private func relayCard(_ site: Site) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionLabel(text: "Share")
-                if let url = site.relayURL {
-                    HStack {
-                        Text(url).font(.system(size: 13, design: .monospaced))
-                        Spacer()
-                        Button("Copy") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(url, forType: .string)
-                        }
-                    }
-                } else {
-                    Text("Not shared. Tailscale and Cloudflare options arrive with the sharing specs.")
-                        .font(.system(size: 12.5)).foregroundStyle(.secondary)
                 }
             }
         }

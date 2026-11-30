@@ -28,8 +28,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         onChange: { [weak self] in self?.model.refresh() }
     )
 
+    private lazy var share = ShareModel(
+        paths: .fromEnvironment(),
+        enabled: ProcessInfo.processInfo.environment["WARREN_DEMO"] != "1",
+        onChange: { [weak self] in self?.model.refresh() }
+    )
+
     private lazy var windows = WindowManager(
-        model: model, setup: setup, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun
+        model: model, setup: setup, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, share: share
     )
     private var item: NSStatusItem!
     private let popover = NSPopover()
@@ -64,18 +70,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.animates = true
         popover.delegate = self
 
+        // A second launch hands over to this copy (see SingleInstance) and asks it to show a window.
+        DistributedNotificationCenter.default().addObserver(
+            forName: SingleInstance.showNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let target = note.object as? String
+            MainActor.assumeIsolated { self?.open(target ?? "main") }
+        }
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             // WARREN_OPEN=main|services|add|setup|popover opens that window at launch, for demos and tests.
-            switch ProcessInfo.processInfo.environment["WARREN_OPEN"] {
-            case "main": self?.windows.openMain()
-            case "services":
-                self?.model.section = .services
-                self?.windows.openMain()
-            case "add": self?.windows.openAddSite()
-            case "setup": self?.windows.openSetup()
-            case "popover": self?.togglePopover()
-            default: self?.openSetupIfNeeded()
+            if let target = ProcessInfo.processInfo.environment["WARREN_OPEN"] {
+                self?.open(target)
+            } else {
+                self?.openSetupIfNeeded()
             }
+        }
+    }
+
+    private func open(_ target: String) {
+        switch target {
+        case "services":
+            model.section = .services
+            windows.openMain()
+        case "add": windows.openAddSite()
+        case "setup": windows.openSetup()
+        case "popover": togglePopover()
+        default: windows.openMain()
         }
     }
 

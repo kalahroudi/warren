@@ -33,7 +33,10 @@ public struct ProxyService: Sendable {
     }
 
     public func plan(ports: ProxyPorts) throws -> ProxyPlan {
-        try CaddyConfig.plan(sites: SiteRegistry(paths: paths).list(), ports: ports, paths: paths)
+        try CaddyConfig.plan(
+            sites: SiteRegistry(paths: paths).list(), ports: ports, paths: paths,
+            shares: ShareStore(paths: paths).sharePorts()
+        )
     }
 
     public func install() async throws -> URL {

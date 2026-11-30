@@ -23,6 +23,7 @@ Use `--http-port` and `--https-port` to run on other ports, for example `8080` a
 - Files only under `~/Warren` (`bin`, `data`, `run`). The admin socket is `~/Warren/run/caddy.sock`, mode 0600; nothing listens on TCP 2019.
 - **Your system trust store only when you run `warren proxy trust`.** Warren never lets Caddy install its root by itself. The root certificate can issue certificates for any name, and its key lives in `~/Warren/data/caddy` (mode 0700). `warren proxy untrust` removes the trust.
 - Ports 80 and 443 on all addresses (macOS only allows unprivileged processes to bind low ports that way). Every route answers loopback clients only; other machines on your network get a 403.
+- For each **shared** site, a plain-HTTP listener on `127.0.0.1` in 5100 to 5199, which only the site's tunnel connects to. See [sharing.md](sharing.md).
 
 ## Names
 

@@ -44,6 +44,10 @@ just warren site setup <id>    # run a site's plan, asking before project code
 just warren site start <id>    # start a site; see docs/running-sites.md
 just warren site new --blank node demo   # new project; see docs/new-projects.md
 just warren site clone acme/shop         # import a repo; see docs/github-import.md
+just warren share status                 # shared sites and their links; see docs/sharing.md
+just warren share quick <id>             # public trycloudflare.com link, no account
+just warren share domain <id> --host <name>.example.com [--access-email a@b.c]   # needs: warren share cloudflare connect
+just warren share stop <id>
 just warren service list                 # PostgreSQL, MySQL, Redis, Mailpit; see docs/services.md
 just warren site processes <id>          # queue, scheduler, Vite, Reverb; see docs/laravel.md
 ```
