@@ -161,10 +161,11 @@ struct EnvValuesTests {
     @Test func theValuesStepAsksOnlyWhileThereIsSomethingToAskAndNotAgainAfterASkip() async throws {
         let (site, plan) = try planFor(["index.html": "x", ".env.example": "A_KEY=\nB=\nC=1\n"])
         let step = try #require(plan.steps.first { $0.id == "env-values" })
-        #expect(step.state == .todo && step.payload["names"] == "A_KEY,B" && step.waitsFor == ["env"] && !step
-            .runsProjectCode)
-        #expect(try #require(plan.steps.firstIndex { $0.id == "env" }) < plan.steps
-            .firstIndex { $0.id == "env-values" }!)
+        #expect(step.state == .todo && step.payload["names"] == "A_KEY,B" && step.waitsFor == ["env"])
+        #expect(!step.runsProjectCode)
+        let envIndex = try #require(plan.steps.firstIndex { $0.id == "env" })
+        let valuesIndex = try #require(plan.steps.firstIndex { $0.id == "env-values" })
+        #expect(envIndex < valuesIndex)
 
         let runner = PlanRunner(
             paths: paths,
