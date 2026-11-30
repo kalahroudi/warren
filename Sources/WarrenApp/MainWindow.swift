@@ -8,6 +8,7 @@ struct MainWindowView: View {
     @ObservedObject var setupRun: SetupRunModel
     @ObservedObject var siteRun: SiteRunModel
     let addSite: () -> Void
+    let openScratchpad: (String?) -> Void
 
     var body: some View {
         NavigationSplitView {
@@ -33,6 +34,14 @@ struct MainWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(minWidth: 960, minHeight: 620)
+        .toolbar {
+            if model.snapshot.isLive {
+                ToolbarItem {
+                    Button { openScratchpad(nil) } label: { Label("Scratchpad", systemImage: "curlybraces") }
+                        .help("Run PHP, TypeScript or JavaScript snippets")
+                }
+            }
+        }
         .sheet(item: $setupRun.pendingValues) { pending in
             ValuesSheet(pending: pending) { values in
                 setupRun.resolve(pending, values: values)
@@ -56,7 +65,10 @@ struct MainWindowView: View {
     @ViewBuilder
     private var detail: some View {
         switch model.section {
-        case .sites: SitesView(model: model, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, addSite: addSite)
+        case .sites: SitesView(
+                model: model, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, addSite: addSite,
+                openScratchpad: { openScratchpad($0) }
+            )
         case .services: ServicesView(model: model)
         case .runtimes: RuntimesView(model: model, runtimes: runtimes)
         case .agents: AgentsView(model: model)

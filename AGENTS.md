@@ -44,8 +44,9 @@ just warren site setup <id>    # run a site's plan, asking before project code
 just warren site start <id>    # start a site; see docs/running-sites.md
 just warren site new --blank node demo   # new project; see docs/new-projects.md
 just warren site clone acme/shop         # import a repo; see docs/github-import.md
+just warren scratch run --lang php -     # run a snippet; --site <id> runs it inside a site; see docs/scratchpad.md
 ```
 
-The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|add|setup|popover` opens a window (or the popover) at launch.
+The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|add|setup|scratchpad|popover` opens a window (or the popover) at launch.
 
 `just check` is the single gate and needs a matching Xcode toolchain (accept the Xcode license first: `sudo xcodebuild -license accept`). `just dev` builds with SwiftPM and launches the app.

@@ -10,6 +10,7 @@ struct SitesView: View {
     @ObservedObject var setupRun: SetupRunModel
     @ObservedObject var siteRun: SiteRunModel
     let addSite: () -> Void
+    let openScratchpad: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -110,6 +111,10 @@ struct SitesView: View {
                     Text(site.path).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if model.snapshot.isLive {
+                    Button("Open scratchpad") { openScratchpad(site.id) }
+                        .help("Run snippets with this site's code loaded")
+                }
                 controls(site)
             }
             runStatusCard(site)

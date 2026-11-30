@@ -21,6 +21,7 @@ Warren should be built from stable, existing parts. This list is a starting poin
 | Cloudflare sharing | `cloudflared`, the Cloudflare Tunnel and DNS APIs | Do not invent a tunnel protocol | 026 |
 | Database browser | libpq and the MySQL client library for drivers, existing open-source clients for UX reference and possible embedding | Evaluate before building a grid and query editor from scratch | 037 to 040 |
 | Import and export | `pg_dump`, `mysqldump`, CSV libraries | The vendors' own tools | 041 |
+| Scratchpad runners | PsySH and `artisan tinker`, Node's REPL, Node's type stripping, tsx, Bun | Own small runner around PHP's `eval` and an ES module prelude; Laravel booted as tinker boots it; VarDumper for values; Node's type stripping, or the project's tsx (decided in 047) | 047 |
 | Repo hygiene in CI | The DCO GitHub app or action, the REUSE tool for license headers | Replace our small scripts if the existing tools fit | 001 |
 
 ## Rules of thumb

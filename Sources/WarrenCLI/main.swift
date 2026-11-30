@@ -24,6 +24,7 @@ usage: warren <command>
   dns <command>                local DNS for your domains (see: warren dns)
   runtime <command>            Node, Bun, PHP and Python versions (see: warren runtime)
   setup status                 which setup steps are done
+  scratch run [--site <id>] [file]  run a PHP, TypeScript or JavaScript snippet (see: warren scratch)
   --version                    print the version
 
 Warren keeps its state in ~/Warren (override with WARREN_HOME).
@@ -223,6 +224,12 @@ case "dns":
 case "runtime":
     do {
         try await runRuntime(Array(arguments.dropFirst()), paths: .fromEnvironment())
+    } catch {
+        fail(error.localizedDescription)
+    }
+case "scratch":
+    do {
+        try await runScratch(Array(arguments.dropFirst()), paths: .fromEnvironment())
     } catch {
         fail(error.localizedDescription)
     }
