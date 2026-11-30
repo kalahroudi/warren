@@ -79,7 +79,7 @@ Checked means verified. How is in each line.
 - [x] 9. A user-edited `php.ini` is not overwritten by a later install (`PHPTests.aUserEditedIniSurvivesAnotherInstall`).
 - [x] 10. The extension set covers `pdo_sqlite`, `pdo_mysql`, `pdo_pgsql`, `mysqli`, `intl`, `opcache`, `sodium`, `mbstring` and `gd`, checked with `php -m` in `PHPIntegrationTests`. The workflow also fails a build that lacks any extension in its list.
 - [x] 11. `just check` passes (150 tests). `WARREN_DEMO=1` was not run again for this spec.
-- [ ] 12. The build includes `mongodb` (amendment below): the workflow refuses a build without it, and `PHPIntegrationTests` lists it. Pending: the builds with it are not published or pinned yet.
+- [x] 12. The build includes `mongodb` (amendment below). The workflow's published builds of all eight minor and architecture cells passed its extension check, which now lists `mongodb`. `WARREN_INTEGRATION=1 swift test --filter PHPIntegrationTests` passed with a real download of 8.5.13 pinned by SHA-256. `php --ri mongodb` reports extension 2.5.9 with bundled libmongoc 2.5.10. A Laravel app with `mongodb/laravel-mongodb` 5.12.2 inserted and queried a document on Warren's MongoDB service (048). The x86_64 builds were checked in CI, not run on this Mac.
 
 ## Test plan
 
@@ -89,7 +89,7 @@ Checked means verified. How is in each line.
 
 ## Rollout
 
-New state under `data/php`, `data/composer`, `config/php`, `config/composer`. The offered table pins PHP 8.2.34, 8.3.35, 8.4.26 and 8.5.11; moving to a newer patch means running the `PHP build` workflow and updating the table in a reviewed change. Nothing migrates, nothing needs steps on update. Deleting `~/.warren` removes everything.
+New state under `data/php`, `data/composer`, `config/php`, `config/composer`. The offered table pins PHP 8.2.36, 8.3.37, 8.4.28 and 8.5.13 (published by the `PHP build` run of 2026-11-30, with `mongodb`); moving to a newer patch means running the `PHP build` workflow and updating the table in a reviewed change. Nothing migrates, nothing needs steps on update. Deleting `~/.warren` removes everything.
 
 ## Amendment: the `mongodb` extension (2026-11-30)
 
@@ -98,7 +98,7 @@ Spec 048 runs MongoDB as a Warren service, and Laravel reaches it through `mongo
 - **Prior art.** static-php-cli 2.8.5, the version the workflow pins, supports `mongodb` on macOS. It builds MongoDB's own driver (mongodb/mongo-php-driver, Apache-2.0, the latest stable release) against the OpenSSL, zlib and ICU already in the build. PECL and `pie` are not options, because a static binary loads no shared extensions.
 - **Versions.** The rebuild takes each minor's newest patch: 8.2.36, 8.3.37, 8.4.28 and 8.5.13, all released 19 Nov 2026. These replace the pins in `PHPRelease.offered`. Installed older patches stay installed; a new install gets the new patch.
 - **Never replacing a published archive.** Released apps pin each archive's SHA-256, so the workflow's publish step now fails if the asset name is already in its release. A rebuild without a new PHP patch has to wait for one.
-- **Weight.** About 2 MB more per binary (measured when published).
+- **Weight.** About 1 MB more per download (48 to 50 MB, up from 48).
 
 ## Open questions
 
