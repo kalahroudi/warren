@@ -73,7 +73,7 @@ Surveyed 2026-11-30.
 6. [ ] Reverb: the proxy routes `/app/*` and `/apps/*` to its port (`CompanionTests.reverbGetsTheSitesWebSocketPathsInTheProxy`). **Not run** with a real Reverb and a browser.
 7. [x] A Laravel front end gets Node and an *Install front-end packages* step (`CompanionTests.aLaravelFrontEndGetsNodeAndItsPackages`; real run installed 97 packages).
 8. [x] A long Warren folder moves the FPM socket instead of failing (`CompanionTests.aLongWarrenFolderMovesThePHPSocket`; the real run used a long scratch folder).
-9. [ ] The Processes card and its switches in the running app. **Not seen**: no screen capture in this session.
+9. [x] The Processes card in the running app (2026-11-30, scratch home): it listed Vite, the queue worker and the scheduler with their commands and switches; **Start** showed one approval sheet with all three commands; after approving, all three were running with **Log** buttons; switching the scheduler off stopped it while the others kept running (`warren site processes` agreed).
 10. [x] `./scripts/check.sh` passes (325 tests).
 
 ## Test plan
