@@ -128,8 +128,8 @@ struct PopoverView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if site.relayURL != nil {
-                Chip(text: "Relay on", tint: .blue)
+            if site.shareURL != nil {
+                Chip(text: "Shared", tint: .blue)
             }
         }
         .padding(8)

@@ -23,6 +23,7 @@ usage: warren <command>
   proxy <command>              local HTTPS proxy (see: warren proxy)
   dns <command>                local DNS for your domains (see: warren dns)
   runtime <command>            Node, Bun, PHP and Python versions (see: warren runtime)
+  share <command>              share a site on the internet through Cloudflare (see: warren share)
   service <command>            PostgreSQL, MySQL, Redis and Mailpit (see: warren service)
   setup status                 which setup steps are done
   --version                    print the version
@@ -112,7 +113,7 @@ func describe(_ detection: FrameworkDetection) {
     }
 }
 
-func runSite(_ arguments: [String], registry: SiteRegistry) throws {
+func runSite(_ arguments: [String], registry: SiteRegistry) async throws {
     let json = arguments.contains("--json")
     let rest = arguments.filter { $0 != "--json" }
     switch (rest.first, rest.dropFirst().first) {
@@ -155,6 +156,9 @@ func runSite(_ arguments: [String], registry: SiteRegistry) throws {
         if let site = try? registry.show(id: id) {
             try? SiteProcesses(paths: registry.paths, routesChanged: {}).stop(site)
             SitePorts(paths: registry.paths).forget(id)
+            // A removed site is no longer shared, and what Warren created for its share is removed.
+            try? await SiteSharing(paths: registry.paths, reloadProxy: { [] }).stop(id)
+            ShareStore(paths: registry.paths).forget(id)
         }
         try registry.remove(id: id)
         print("removed \(id)")
@@ -205,7 +209,7 @@ case "site" where arguments.dropFirst().first == "setup":
     }
 case "site":
     do {
-        try runSite(Array(arguments.dropFirst()), registry: SiteRegistry(paths: .fromEnvironment()))
+        try await runSite(Array(arguments.dropFirst()), registry: SiteRegistry(paths: .fromEnvironment()))
     } catch {
         fail(error.localizedDescription)
     }
@@ -224,6 +228,12 @@ case "dns":
 case "runtime":
     do {
         try await runRuntime(Array(arguments.dropFirst()), paths: .fromEnvironment())
+    } catch {
+        fail(error.localizedDescription)
+    }
+case "share":
+    do {
+        try await runShare(Array(arguments.dropFirst()), paths: .fromEnvironment())
     } catch {
         fail(error.localizedDescription)
     }
