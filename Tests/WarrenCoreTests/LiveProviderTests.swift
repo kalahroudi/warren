@@ -93,7 +93,13 @@ struct LiveProviderTests {
         try addSite("live", config: "[run]\nport = \(listener.port)")
         #expect(provider.snapshot().sites.first?.state == .running)
         close(listener.descriptor)
-        #expect(provider.snapshot().sites.first?.state == .stopped)
+        // The closed port can take a moment to stop answering, especially on a busy CI machine.
+        var state = provider.snapshot().sites.first?.state
+        for _ in 0 ..< 20 where state != .stopped {
+            Thread.sleep(forTimeInterval: 0.1)
+            state = provider.snapshot().sites.first?.state
+        }
+        #expect(state == .stopped)
     }
 
     @Test func demoOnlySectionsAreFlaggedAsPreviews() {
