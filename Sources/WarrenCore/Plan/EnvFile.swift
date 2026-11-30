@@ -31,6 +31,16 @@ struct EnvFile: Equatable, Sendable {
         lhs.variables.map { "\($0.key)=\($0.value)" } == rhs.variables.map { "\($0.key)=\($0.value)" }
     }
 
+    /// This file with `other`'s values on top, as a project sees them when `.env` overrides its example.
+    func overlaid(by other: EnvFile) -> EnvFile {
+        var merged = self
+        for (key, value) in other.variables {
+            merged.variables.removeAll { $0.key == key }
+            merged.variables.append((key, value))
+        }
+        return merged
+    }
+
     subscript(key: String) -> String? {
         variables.first { $0.key == key }?.value
     }

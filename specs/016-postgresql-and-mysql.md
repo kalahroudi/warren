@@ -1,96 +1,103 @@
 # 016 · PostgreSQL and MySQL
 
-Status: Draft · Phase 4 · Depends on: 004, 011, 012, 014, 015 · Amends: 011 (the service step of a plan becomes real)
+Status: Implemented, pending the in-app checks · Phase 4 · Depends on: 004, 011, 012, 014, 015 · Amends: 011 (the service step of a plan becomes real)
+
+Delivered in one PR with 017 (Redis and Mailpit): both use the same service manager, catalog table and Services page.
 
 ## Goal
 
-A project that needs PostgreSQL or MySQL gets one with a click. Warren downloads the server, creates a database for the site, starts it, and the site's migration step runs against it. From the Services page a user can also install, start, stop and remove a database server without any project, and copy its connection details. Nothing runs until asked, and nothing starts at login.
+A project that needs PostgreSQL or MySQL gets one with a click. Warren downloads the server, creates a database for the site, starts it, points the site's `.env` at it, and the site's migration step runs against it. From the Services page a user can also install, start, stop and remove a database server without any project, and copy its connection details. Nothing runs until asked, and nothing starts at login.
 
 ## Non-goals
 
-- Redis, Mailpit, MinIO (017) and the catalog as data (018). This spec adds two services using the `ServiceDriver` from 015, written so 018 can move their facts into data without changing the driver.
+- Redis and Mailpit are in 017; MinIO is not offered (see 017). The catalog as data is 018: the facts live in one Swift table (`ServiceCatalog`) that 018 can move to data without changing the driver.
 - Containers (019).
-- MariaDB. It has no official macOS binaries (see Prior art). It can be added through the catalog later.
+- MariaDB. It has no official macOS binaries.
 - A database browser (037 onward).
-- Backups and snapshots (041). Data lives in one folder per server, which is what 041 will copy.
-- Extensions beyond what the upstream build contains (PostGIS, pgvector).
+- Backups and snapshots (041). Data lives in one folder per instance, which is what 041 will copy.
+- Extensions beyond what the build contains (PostGIS, pgvector).
 - Upgrading a server's data in place across major versions. Majors install side by side instead.
 
 ## App surface
 
-- **Services page** (today a preview): PostgreSQL and MySQL rows, each with the installed versions, a state (*Stopped*, *Starting*, *Running*, *Stopped unexpectedly*), **Start**, **Stop**, **Logs**, **Copy connection string**, and **Install another version** from a short list. **Remove** deletes the program; the data is kept unless the user also ticks "Delete its data", which names the folder and size and asks once more.
-- **Site page:** the Setup card's "Start PostgreSQL" step (011 left it waiting for this spec) now does the work: installs the server if missing, starts it, creates the site's database, and offers to fill the `DB_*` or `DATABASE_URL` variables in `.env` through 014's editor. The migration step then runs as before.
-- **Popover:** a Start/Stop control on each installed server, next to the site rows. Nothing else; install and setup notices stay in the wizard.
-- **Approval:** installing a server downloads a program. The step shows the download size and source, and runs when the user presses the plan's Run, as for runtimes (007). Creating a database and writing `.env` need no extra approval; the user chose the plan.
-- **CLI** (additional): `warren service list|install|start|stop|remove|logs|connection <id> [--json]`, `warren service db create|drop|list <id> <name>`.
-- **MCP** (020 to 022): `list_services` and `get_service_connection` are read tools; `start_service`, `stop_service`, `install_service` and `create_database` are write tools and ask first. Nothing is built here.
+- **Services page** (no longer a preview): a card per installed instance with its version, state (*Stopped*, *Starting*, *Running*, *Stopped unexpectedly*), port, memory while running and the databases created for sites; a switch to start and stop it; **Copy URL**; **More → Show log, Remove…**. **Add a service** lists every offered version not installed yet with its download size. **Remove…** stops it and deletes the program; the data is kept unless the user ticks "Also delete its data", which names the folder and size and warns that it cannot be undone.
+- **Site page / Add site:** the plan's "Start PostgreSQL 18" step (011 left it waiting) now does the work: installs the server if missing, starts it, creates the site's database, and points `.env` at it. Its detail says what it downloads, from where, and how big. The migration step then runs against it.
+- **Popover:** a start/stop switch per installed service, shown only when one is installed. No install or setup notices.
+- **Approval:** none beyond the plan's Run. Installing downloads a pinned, checksum-verified program from the source the step names, like a runtime (007); creating a database and editing `.env` run no project code.
+- **CLI** (additional): `warren service list|available|install|start|stop|remove|logs|connection` and `warren service db list|create|drop`, with `--json` on `list`, `available` and `connection`.
+- **MCP** (020 to 022): `list_services` and `get_service_connection` are read tools; `start_service`, `stop_service`, `install_service` and `create_database` are write tools that ask first; `remove_service` with data deletion needs the name typed back. Nothing is built here.
 
 ## Prior art
 
-To be completed by a survey before the build; what the first look found is below. The survey checks license, macOS arm64 and x86_64 support, whether the archive is relocatable, signed or notarized, size, maintenance, and publishes checksums.
+Surveyed 2026-11-30.
 
-| Option | First verdict |
+| Option | Verdict |
 |---|---|
-| **zonkyio/embedded-postgres-binaries** (Apache-2.0, on Maven Central, darwin arm64 and amd64 for 14 and later, plain archives of upstream builds) | **Leading candidate for PostgreSQL.** Small, versions side by side, checksums available. Risks: one maintainer set, no extensions, only listed majors. |
-| **Postgres.app "direct binary" zip** (PostgreSQL license, universal, includes common extensions) | Fallback for PostgreSQL if the first is not good enough, or if extensions matter. Larger. |
-| **Homebrew bottles** | Rejected: bottles are tied to Homebrew's prefix and relocate poorly. |
-| **EnterpriseDB installers** | Rejected: an installer with a GUI and a system-wide layout. |
-| **MySQL Community Server tar archive from Oracle** (GPLv2, ARM64 and x86_64 archives) | **Leading candidate for MySQL.** Official. Verify the tar archive is still offered for the current macOS and that it runs from any folder. Large. |
-| **MariaDB** | Not used: no official macOS binaries. |
-| **Building our own** (as 008 does for PHP, with a pinned workflow and SHA-256) | Held in reserve. Only if no upstream archive passes the survey. |
-| **`pg_ctl`, `initdb`, `mysqld --initialize-insecure`, `pg_isready`, `mysqladmin ping`** | **Used** for creating, starting, stopping and readiness. No custom database code. |
-| **launchd through `NativeDriver`** (015) | **Used** for supervision, as for sites. |
+| **theseus-rs/postgresql-binaries** (PostgreSQL license, active: releases for every minor within days, arm64 and x86_64 macOS, SHA-256 and SLSA provenance published per archive). Measured: 89 MB download, 252 MB unpacked, the full tool set (`initdb`, `postgres`, `pg_ctl`, `pg_isready`, `psql`, `createdb`, `pg_dump`), every library linked with `@loader_path`, so it runs from any folder; `initdb`, start, `CREATE DATABASE`, stop all worked from a scratch folder. | **Used for PostgreSQL** 16.16, 17.12 and 18.7, pinned by SHA-256. |
+| zonkyio/embedded-postgres-binaries (Apache-2.0, Maven Central) | Rejected after measuring: the archive has only `initdb`, `pg_ctl` and `postgres`, no `psql`, `pg_isready` or `pg_dump`, so Warren could not create databases or check readiness without its own protocol code. |
+| Postgres.app, EnterpriseDB installers | Rejected: a GUI app or a system-wide installer, not an archive. |
+| Homebrew bottles | Rejected: tied to Homebrew's prefix. |
+| **MySQL Community Server tar archive from Oracle** (GPLv2), 8.4 LTS. Measured: 168 MB download, 639 MB unpacked, of which a debug server, MeCab dictionaries, a static client library, headers and manuals are not needed (removed after unpacking: 275 MB left). Libraries are linked with `@loader_path`. `--initialize-insecure`, start, `CREATE DATABASE`, `mysqladmin shutdown` worked from a scratch folder. Oracle publishes MD5 only, so Warren pins its own SHA-256. | **Used for MySQL 8.4.10.** The current archives are built for macOS 15 or later; on macOS 14 Warren says so instead of installing. |
+| MariaDB | Not used: no official macOS binaries. |
+| **`initdb`, `mysqld --initialize-insecure`, `pg_isready`, `mysqladmin ping`, `createdb`, `mysql -e`** | **Used** for creating, checking readiness and creating databases. No custom database protocol code. |
+| **launchd through `NativeDriver`** (015) | **Used** for supervision. |
 
 ## Behavior
 
-**Installing.** Download the pinned archive into `~/.warren/cache`, verify its SHA-256, unpack to `~/.warren/data/services/<kind>/<version>/` (the program), and create the data folder on first start. The pinned versions and checksums live in the repo, like the runtime tools. Deleting the program folder is always safe: it is downloaded again on demand.
+**Installing.** Download the pinned archive, verify its SHA-256 (a wrong checksum deletes the download and fails with the expected and actual prefix), unpack into a temporary folder next to the destination, remove what a development server never uses, and rename it to `~/.warren/bin/services/<kind>/<version>/` last, so a failed or cancelled install leaves nothing that looks installed. The program folder is disposable: a start fetches it again if it is missing. The instance is recorded in `config/services.json` with its ports.
 
-**Instances.** One instance per kind and major version, with the id `postgres-17` or `mysql-8.4`. Its data is `~/.warren/data/services/<kind>/<id>/data`. A site names the one it wants in `.warren.toml` (`[services] postgres = "17"`); without a version Warren picks the newest installed, else proposes the newest supported.
+**Instances.** One per kind and major line: `postgres-16`, `postgres-17`, `postgres-18`, `mysql-8.4`. Data and generated settings live in `~/.warren/data/services/<id>/`. A site can ask for a line in `.warren.toml` (`[services] postgres = "17"`); otherwise the step uses the newest installed instance of that kind, else installs the newest offered one.
 
-**Starting.** `NativeDriver` runs the job from 015:
+**Starting.** `NativeDriver` runs the job from 015, with a 30-second stop timeout for databases so a flush is not cut off:
 
-- PostgreSQL: `initdb` on first start (UTF-8, `--auth=trust` for loopback and the Unix socket, user `postgres`), then `postgres -D <data> -c listen_addresses=127.0.0.1 -c port=N -c unix_socket_directories=<run>`. Ready when `pg_isready` succeeds.
-- MySQL: `mysqld --initialize-insecure` on first start, then `mysqld --datadir <data> --bind-address=127.0.0.1 --port=N --socket=<run> --mysqlx=OFF`. Ready when `mysqladmin ping` succeeds. User `root` with no password, reachable only from this Mac.
+- PostgreSQL: `initdb -U postgres --auth=trust -E UTF8 --no-locale` on the first start, then `postgres -D <data> -c listen_addresses=127.0.0.1 -c port=N -c unix_socket_directories=` (TCP only: a Unix socket path under a long Warren folder exceeds macOS's 104-byte limit, which was found in testing). Ready when `pg_isready` succeeds.
+- MySQL: a generated `my.cnf` (loopback only, `mysqlx = OFF`, no binary log, 128 MB buffer pool, no performance schema), `mysqld --initialize-insecure` on the first start, then `mysqld --defaults-file=<my.cnf>`. Ready when `mysqladmin ping` succeeds. User `root` with no password, reachable only from this Mac. The socket is in Warren's run folder, or in `/tmp` when that path would be too long.
 
-**Ports.** The default (5432, 3306) when free; otherwise the next free port in 5433 to 5499 or 3307 to 3399, kept for the instance, as for sites (015). Two versions of a kind never fight for a port. Listening is loopback only.
+**Ports.** The default (5432, 3306) when free; otherwise the next free port in 5433 to 5499 or 3307 to 3399, kept for the instance. Two instances never share a port. A kept port that another program took is replaced at the next start, and the step's output says so.
 
-**Stopping.** `bootout` as in 015 (SIGTERM first, which both servers treat as a clean shutdown, and the plist's exit timeout is raised to 30 seconds for databases so a flush is not cut off). A crash is reported, not restarted, as for sites.
+**Stopping.** `bootout` as in 015. A crash is reported, not restarted.
 
-**Databases for sites.** The plan's service step creates a database named after the site's id (`CREATE DATABASE` if missing, safe to run again) and records it. `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` and `DATABASE_URL` are offered to 014's env editor, filling only variables the example file lists. Warren never overwrites a value the user set.
+**Databases for sites.** The service step creates a database named after the site (`my-shop` → `my_shop`) unless `.env` already names one the user chose (a value other than the example's or a well-known default such as `laravel`). Creating is safe to repeat. The name is recorded on the instance and shown on its card. Removing a site does not drop its database.
 
-**Removal.** Removing a site does not delete its database. The Services page offers "Drop database" and "Delete data" with the size, behind a confirmation.
+**Pointing `.env` at it.** The step writes `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` and `DATABASE_URL`, but only variables `.env` already lists, and only where the value is empty, a placeholder, the example file's value or a well-known default (`3306`, `root`, `laravel`, …). A value the user chose is never replaced. When it changes a `DB_` variable, the migration step counts as not run, because the new database has no tables.
 
-**Weight.** Nothing runs at login or idle. A running PostgreSQL holds about 30 to 60 MB; MySQL about 300 to 450 MB (to be measured and written back here). Installed programs are about 40 to 60 MB (PostgreSQL) and a few hundred MB (MySQL); both are disposable and shown in storage (029).
+**Step state.** The step is done when the instance is running, has the site's database, and `.env` already has its port. Migrations wait for the database step (not for Redis or mail).
+
+**Weight.** Nothing runs at login or idle. Measured: PostgreSQL 18 holds about 22 MB (postmaster), MySQL 8.4 with Warren's settings about 256 MB. Programs: 252 MB (PostgreSQL), 275 MB (MySQL).
 
 ## Acceptance criteria
 
-1. The Services page lists PostgreSQL and MySQL with real state, in place of the preview.
-2. Installing a version downloads the pinned archive, verifies its checksum, and a wrong checksum is refused with a plain message.
-3. A first start creates the data folder and reaches *Running*; the second start reuses it.
-4. Stop shuts the server down cleanly and leaves no listener; a killed server shows *Stopped unexpectedly*.
-5. Two PostgreSQL versions (or PostgreSQL and MySQL) run side by side on different ports.
-6. A busy default port moves the instance to the next free port and the connection details show the real one.
-7. A site whose plan needs PostgreSQL gets the server installed, started and a database created from the Setup card, and a Laravel migration then succeeds against it.
-8. `.env` variables are offered, never overwrite a set value, and the secrets rules of 014 apply.
-9. Remove keeps the data by default; deleting data names the folder and size and asks to confirm.
-10. Servers listen on loopback only (checked with `lsof`).
-11. Nothing from this spec starts at login.
-12. The CLI commands work and `--json` output is stable.
-13. `./scripts/check.sh` passes; integration tests (opt-in, real downloads and servers) run both services on a real launchd job.
+Checked means verified. How is in each line.
+
+1. [x] The Services page lists installed services with real state in place of the preview (`LiveProvider` builds them from `ServiceManager.currentServices()`; `LiveProviderTests` checks Services is no longer a preview section). **Not seen in the running app yet**: screen recording was not available in this session.
+2. [x] Installing downloads the pinned archive and verifies its checksum; a wrong checksum is refused and leaves nothing installed (`ServiceTests.aWrongChecksumIsRefusedAndNothingIsInstalled`). Real installs of PostgreSQL 18.7.0 and MySQL 8.4.10 verified their pins.
+3. [x] A first start creates the data folder and reaches *Running*; the second start reuses it (CLI on a scratch `WARREN_HOME`, real launchd; `ServiceTests.aDataFolderIsCreatedOnlyOnTheFirstStart`).
+4. [x] Stop shuts the server down and leaves no listener (`lsof` empty after `warren service stop` for both). A killed server shows *Stopped unexpectedly*: covered by `ServiceDriverTests.aServiceThatDiesIsReported`; not reproduced with a real server.
+5. [x] PostgreSQL and MySQL ran side by side on different ports (5433 and 3306, plus Mailpit, all at once).
+6. [x] A busy default port moves the instance: this Mac already had a PostgreSQL on 5432, so Warren's took 5433 and `.env` and the connection URL show 5433 (`ServiceTests.aBusyDefaultPortMovesTheInstanceToTheNextFreeOne`).
+7. [x] A Laravel site whose `.env` says `pgsql` got PostgreSQL installed, started, a database `lara` created, `.env` pointed at it, and `php artisan migrate` succeeded against it (`warren site setup lara --yes`, the same plan runner the Setup card uses). **Not run from the Setup card in the app.** MySQL was exercised through the CLI, not with a Laravel migration.
+8. [x] `.env` values are written only where unset or default and never replace a chosen value (`ServiceTests.pointingEnvKeepsValuesTheUserChose`; the real run left `DB_CONNECTION` and `DB_HOST` alone and changed `DB_PORT`, `DB_USERNAME`, `DB_DATABASE`). No secrets are involved: the servers have no password on loopback.
+9. [ ] Remove keeps the data by default; deleting data names the folder and size and asks to confirm. Built; **not exercised** (the sheet needs the running app, and `warren service remove` was not run on real data).
+10. [x] Servers listen on loopback only (`lsof`: `127.0.0.1:5433`, `127.0.0.1:3306`, `127.0.0.1:1025`, `127.0.0.1:8025`; `ServiceTests.everyServerListensOnLoopbackOnly`).
+11. [ ] Nothing from this spec starts at login: plists are bootstrapped from `run/`, as in 015. **Not checked** with a real log-out.
+12. [x] The CLI commands work and `--json` output is stable (`list`, `available`, `install`, `start`, `stop`, `connection`, `db create|list` run on real servers).
+13. [ ] `./scripts/check.sh` passes. It passes except `ServiceTests.everyReleaseIsPinnedForBothArchitectures`, which fails on purpose until the Valkey release (017) is published and pinned.
 
 ## Test plan
 
-Unit tests for the pinned release table, checksum refusal, port choice, command lines and env offers, with a fake launchd and a stand-in server as in 015. Opt-in integration tests (`WARREN_INTEGRATION=1`) install and run the real servers and create a database. Manual: a real Laravel project with PostgreSQL and with MySQL, installing, migrating, stopping, and the Services page states, run on the real home as in earlier specs. Anything not run is left unticked.
+Unit tests (`ServiceTests`, with a fake launchd and a fake download) for the catalog pins, checksum refusal, port choice, recipes, database names, `.env` rules, the plan step and its version from `.warren.toml`. Real servers were exercised through the CLI on a scratch `WARREN_HOME`. Manual in the app (pending screen recording): the Services page, Add, the switch, Remove, the popover switch.
 
 ## Rollout
 
-Adds the service step's real behavior to 011's plan (the "arrives with the service manager" wait goes away for these two services only). New state under `data/services`. No migration for existing users: nothing is installed until asked. `docs/services.md` is added; `AGENTS.md` gets the CLI lines.
+The service step of 011's plan becomes real for PostgreSQL and MySQL (and Redis and Mailpit, 017); MinIO still waits. New state: `config/services.json`, `bin/services/`, `data/services/`. Nothing migrates; nothing is installed until asked. `ManagedJob` gains a per-job exit timeout. `docs/services.md` is added; `AGENTS.md` gets the CLI lines. `WARREN_OPEN=services` opens the Services page.
 
 ## Open questions
 
-1. **Source of the PostgreSQL binaries:** the Zonky archives (leading), Postgres.app's zip, or our own pinned build like PHP (008). Decided by the survey; my recommendation is Zonky with Postgres.app as the fallback.
-2. **Authentication:** passwordless on loopback (simplest, what dev tools expect) or a generated password per instance in the Keychain. My recommendation is passwordless on loopback, with the password option added once sharing a port off the Mac is possible.
-3. **Which versions:** my recommendation is PostgreSQL 16, 17, 18 and MySQL 8.4 (LTS) at launch; older ones on request.
-4. **MySQL size and memory:** if the tar archive is too heavy for the "light" goal, ship MySQL with a small config (reduced buffer pool and performance schema off) by default. Recommended.
-5. **Database per site naming:** the site id (my recommendation), or a name chosen in the plan.
-6. **Fill `.env` automatically** or only offer it. My recommendation is offer, with one button, as 014 does for other values.
+Decided when the user asked for the PHP stack to be delivered, taking the recommendations:
+
+1. PostgreSQL from theseus-rs builds (Zonky lacks the client tools).
+2. Passwordless on loopback.
+3. PostgreSQL 16, 17, 18 and MySQL 8.4 LTS.
+4. MySQL with a small configuration.
+5. One database per site, named after the site, unless `.env` names one the user chose.
+6. `.env` is pointed at the service as part of the step (the user pressed Run on a step that says so), never replacing a chosen value. This replaces "offer with one button": it was one more click with nothing to decide.

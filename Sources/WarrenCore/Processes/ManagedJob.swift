@@ -43,6 +43,8 @@ public struct ManagedJob: Equatable, Sendable {
     public let environment: [String: String]
     public let directory: String
     public let logFile: URL
+    /// Seconds launchd waits after SIGTERM before it kills the process group.
+    public var exitTimeout = 5
 
     public init(
         label: String, stem: String, program: String, arguments: [String], environment: [String: String],
@@ -66,7 +68,7 @@ public struct ManagedJob: Equatable, Sendable {
             "WorkingDirectory": directory,
             "RunAtLoad": true,
             "KeepAlive": false,
-            "ExitTimeOut": 5,
+            "ExitTimeOut": exitTimeout,
             "StandardOutPath": logFile.path,
             "StandardErrorPath": logFile.path,
         ]

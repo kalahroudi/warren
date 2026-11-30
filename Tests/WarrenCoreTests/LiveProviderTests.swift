@@ -97,7 +97,7 @@ struct LiveProviderTests {
     }
 
     @Test func demoOnlySectionsAreFlaggedAsPreviews() {
-        #expect(provider.snapshot().previewSections == ["Services", "Agents", "Storage"])
+        #expect(provider.snapshot().previewSections == ["Agents", "Storage"])
     }
 
     @Test func controlsThatDoNothingYetAreOff() {

@@ -160,7 +160,7 @@ struct SetupPlanTests {
             Case(env: "DATABASE_URL=postgresql://u:p@localhost/db\n", id: "postgres"),
             Case(env: "DB_CONNECTION=mysql\n", id: "mysql"),
             Case(env: "DATABASE_URL=mysql://u@h/db\n", id: "mysql"),
-            Case(env: "REDIS_HOST=127.0.0.1\n", id: "redis"),
+            Case(env: "REDIS_URL=redis://127.0.0.1:6379\n", id: "redis"),
             Case(env: "CACHE_STORE=redis\n", id: "redis"),
             Case(env: "MAIL_MAILER=smtp\nMAIL_HOST=mailpit\n", id: "mailpit"),
             Case(env: "MINIO_ROOT_USER=x\n", id: "minio"),
@@ -171,7 +171,13 @@ struct SetupPlanTests {
             #expect(result.services.map(\.id) == [item.id], "\(item.env)")
             let service = try #require(step(result, "service-\(item.id)"))
             #expect(service.detail.contains(".env.example"))
-            #expect(service.state == .waiting("arrives with the service manager"))
+            // Warren runs every one of these except MinIO, which waits.
+            if item.id == "minio" {
+                #expect(service.state == .waiting("MinIO is not offered by Warren yet"))
+            } else {
+                #expect(service.state == .todo)
+                #expect(service.payload["service"] == item.id)
+            }
         }
         let none = try plan([
             "package.json": nextPackage,
@@ -195,7 +201,7 @@ struct SetupPlanTests {
         #expect(order.compactMap(ids.firstIndex(of:)) == order.compactMap(ids.firstIndex(of:)).sorted())
         #expect(step(result, "app-key")?.command == ["php", "artisan", "key:generate"])
         #expect(step(result, "migrate")?.command == ["php", "artisan", "migrate", "--no-interaction"])
-        #expect(step(result, "migrate")?.state == .waiting("after PostgreSQL"))
+        #expect(step(result, "migrate")?.state == .todo)
         #expect(step(result, "migrate")?.waitsFor.contains("service-postgres") == true)
     }
 

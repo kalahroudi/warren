@@ -23,6 +23,7 @@ usage: warren <command>
   proxy <command>              local HTTPS proxy (see: warren proxy)
   dns <command>                local DNS for your domains (see: warren dns)
   runtime <command>            Node, Bun, PHP and Python versions (see: warren runtime)
+  service <command>            PostgreSQL, MySQL, Redis and Mailpit (see: warren service)
   setup status                 which setup steps are done
   --version                    print the version
 
@@ -223,6 +224,12 @@ case "dns":
 case "runtime":
     do {
         try await runRuntime(Array(arguments.dropFirst()), paths: .fromEnvironment())
+    } catch {
+        fail(error.localizedDescription)
+    }
+case "service":
+    do {
+        try await runService(Array(arguments.dropFirst()), paths: .fromEnvironment())
     } catch {
         fail(error.localizedDescription)
     }

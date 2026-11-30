@@ -12,7 +12,7 @@ Warren should be built from stable, existing parts. This list is a starting poin
 | Framework and project detection | Nixpacks and Railpack detectors, buildpacks, `package.json` and lockfile heuristics | Own small detector table for dev commands (decided in 010): Railpack and Nixpacks only produce production container plans | 010, 011 |
 | Reverse proxy and local HTTPS | Caddy (automatic HTTPS, internal CA, admin API for live config), mkcert plus a proxy | Caddy as a managed helper binary (decided in 005) | 005 |
 | Local DNS for custom domains | dnsmasq, macOS per-domain resolver files, `/etc/hosts` | CoreDNS with per-domain resolver files (decided in 006) | 006 |
-| Database and service binaries | Upstream release binaries, Homebrew bottles, Postgres.app-style builds, embedded-postgres binaries | Evaluate; prefer upstream binaries we verify by checksum | 015 to 018 |
+| Database and service binaries | Upstream release binaries, Homebrew bottles, Postgres.app-style builds, embedded-postgres binaries | theseus-rs PostgreSQL builds, Oracle's MySQL archive, Mailpit's releases, Valkey built by our workflow; all SHA-256 pinned (decided in 016, 017) | 016 to 018 |
 | Compose files from imported repos | `docker compose config` (normalizes and validates), the Compose specification | Shell out to Compose, do not parse YAML ourselves | 019 |
 | Containers | Docker, OrbStack, Podman, Apple's `container` | Drive whichever is installed through its CLI | 019 |
 | MCP server | Official Swift MCP SDK | The SDK | 020 |

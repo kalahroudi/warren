@@ -74,11 +74,12 @@ public struct ServiceRelease: Equatable, Sendable {
     }
 
     public var label: String {
-        "\(kind.displayName) \(line)"
+        kind.sideBySide ? "\(kind.displayName) \(line)" : kind.displayName
     }
 
     public func asset(for architecture: CPUArchitecture) throws -> ToolAsset {
-        guard let asset = assets[architecture] else { throw ToolInstallError.unsupportedArchitecture(architecture.rawValue) }
+        guard let asset = assets[architecture]
+        else { throw ToolInstallError.unsupportedArchitecture(architecture.rawValue) }
         return asset
     }
 }
@@ -129,7 +130,9 @@ public enum ServiceCatalog {
         func asset(_ triple: String, _ sum: String) -> ToolAsset {
             let file = "postgresql-\(version)-\(triple)"
             return ToolAsset(
-                url: URL(string: "https://github.com/theseus-rs/postgresql-binaries/releases/download/\(version)/\(file).tar.gz")!,
+                url: URL(
+                    string: "https://github.com/theseus-rs/postgresql-binaries/releases/download/\(version)/\(file).tar.gz"
+                )!,
                 checksum: .sha256(sum), pathInArchive: file
             )
         }
@@ -168,7 +171,9 @@ public enum ServiceCatalog {
     private static let redis: ServiceRelease = {
         func asset(_ arch: String, _ sum: String) -> ToolAsset {
             ToolAsset(
-                url: URL(string: "https://github.com/kalahroudi/warren/releases/download/valkey-9.0.8/warren-valkey-9.0.8-macos-\(arch).tar.gz")!,
+                url: URL(
+                    string: "https://github.com/kalahroudi/warren/releases/download/valkey-9.0.8/warren-valkey-9.0.8-macos-\(arch).tar.gz"
+                )!,
                 checksum: .sha256(sum)
             )
         }
@@ -191,7 +196,9 @@ public enum ServiceCatalog {
     private static let mailpit: ServiceRelease = {
         func asset(_ arch: String, _ sum: String) -> ToolAsset {
             ToolAsset(
-                url: URL(string: "https://github.com/axllent/mailpit/releases/download/v1.33.0/mailpit-darwin-\(arch).tar.gz")!,
+                url: URL(
+                    string: "https://github.com/axllent/mailpit/releases/download/v1.33.0/mailpit-darwin-\(arch).tar.gz"
+                )!,
                 checksum: .sha256(sum)
             )
         }
