@@ -112,7 +112,7 @@ struct ServicesView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top) {
                 PageHeader(title: "Services",
-                           subtitle: "Databases, Redis and a mail catcher, one click away. Nothing runs until you start it.",
+                           subtitle: "Databases, Redis, mail, S3 storage and search, one click away. Nothing runs until you start it.",
                            preview: model.snapshot.previewSections.contains("Services"))
                 Spacer()
                 if model.snapshot.isLive {
@@ -146,8 +146,8 @@ struct ServicesView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("No services yet").font(.system(size: 14, weight: .semibold))
                 Text(
-                    "Add one from the menu above, or run a site's setup: a project that wants PostgreSQL, MySQL, "
-                        + "Redis or Mailpit gets it installed and started for it."
+                    "Add one from the menu above, or run a site's setup: a project that wants a database, Redis, "
+                        + "mail, S3 storage or search gets it installed and started for it."
                 )
                 .font(.system(size: 12.5)).foregroundStyle(.secondary)
             }
