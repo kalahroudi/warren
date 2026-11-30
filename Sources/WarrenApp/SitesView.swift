@@ -102,7 +102,17 @@ struct SitesView: View {
         }
     }
 
+    /// The detail scrolls: its cards (a crash, the log, setup) can be taller than the window, and an unbounded
+    /// column there breaks the window's whole layout, leaving it blank.
     private func detail(_ site: Site) -> some View {
+        ScrollView {
+            detailContent(site).padding(20)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.warrenCard, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func detailContent(_ site: Site) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -137,10 +147,7 @@ struct SitesView: View {
                     }
                 }
             }
-            Spacer()
         }
-        .padding(20)
-        .background(Color.warrenCard, in: RoundedRectangle(cornerRadius: 16))
     }
 
     /// What is left to do for the site, and the button to do it. During and after a run it shows live progress.
