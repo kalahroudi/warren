@@ -10,7 +10,7 @@ public struct ServiceNeed: Equatable, Codable, Sendable {
     public let evidence: String
 }
 
-/// Reads an env file for signs that a project wants a database, cache, mail catcher or object store.
+/// Reads an env file for signs that a project wants a database, cache, mail catcher, object store or search server.
 enum ServiceHints {
     private struct Rule: Sendable {
         let id: String
@@ -42,6 +42,26 @@ enum ServiceHints {
     ]
     private static let localHosts: Set = ["mailpit", "mailhog", "localhost", "127.0.0.1"]
 
+    /// The value's host is this Mac, or a container host name a Docker setup uses for the same service.
+    private static func isLocal(_ value: String, also names: [String]) -> Bool {
+        var rest = Substring(value)
+        if let scheme = rest.range(of: "://") {
+            rest = rest[scheme.upperBound...]
+        }
+        let authority = rest.prefix { $0 != "/" && $0 != "?" }
+        let host = (authority.split(separator: "@").last ?? "").prefix { $0 != ":" }
+        return (["localhost", "127.0.0.1"] + names).contains(String(host))
+    }
+
+    private static func local(_ env: EnvFile, _ key: String, also names: [String]) -> String? {
+        guard let value = env[key]?.lowercased(), isLocal(value, also: names) else { return nil }
+        return "\(key)=\(value)"
+    }
+
+    private static func scout(_ env: EnvFile, _ driver: String) -> String? {
+        env["SCOUT_DRIVER"]?.lowercased() == driver ? "SCOUT_DRIVER=\(driver)" : nil
+    }
+
     private static let rules: [Rule] = [
         Rule(id: "postgres", name: "PostgreSQL") {
             connection($0, ["pgsql", "postgres", "postgresql"]) ?? url($0, schemes: ["postgres", "postgresql"])
@@ -61,18 +81,43 @@ enum ServiceHints {
                   let host = env["MAIL_HOST"]?.lowercased(), localHosts.contains(host) else { return nil }
             return "MAIL_HOST=\(host)"
         },
-        Rule(id: "minio", name: "MinIO") { env in
-            if let key = env.keys.first(where: { $0.hasPrefix("MINIO_") }) {
+        Rule(id: "s3", name: "S3 storage") { env in
+            if let key = env.keys.sorted().first(where: { $0.hasPrefix("MINIO_") }) {
                 return "\(key) is set"
             }
             for key in ["AWS_ENDPOINT", "AWS_URL"] {
-                if let value = env[key]?.lowercased(),
-                   localHosts.contains(where: value.contains)
-                {
+                if let value = env[key]?.lowercased(), isLocal(value, also: ["minio"]) {
                     return "\(key)=\(value)"
                 }
             }
+            // The s3 disk with no key of the user's own: an example file, or a project not yet pointed anywhere.
+            let key = env["AWS_ACCESS_KEY_ID"] ?? ""
+            if env["FILESYSTEM_DISK"]?.lowercased() == "s3",
+               key.isEmpty || EnvFile.isPlaceholder(key)
+               || ServiceRecipe.wellKnownDefaults["AWS_ACCESS_KEY_ID"]?.contains(key.lowercased()) == true
+            {
+                return "FILESYSTEM_DISK=s3"
+            }
             return nil
+        },
+        Rule(id: "meilisearch", name: "Meilisearch") { env in
+            scout(env, "meilisearch") ?? local(env, "MEILISEARCH_HOST", also: ["meilisearch"])
+        },
+        Rule(id: "typesense", name: "Typesense") { env in
+            scout(env, "typesense") ?? local(env, "TYPESENSE_HOST", also: ["typesense"])
+        },
+        Rule(id: "mongodb", name: "MongoDB") { env in
+            if let found = connection(env, ["mongodb"]) {
+                return found
+            }
+            for key in ["MONGODB_URI", "MONGODB_URL", "MONGO_URL", "DB_URI", "DB_DSN"] {
+                if let value = env[key]?.lowercased(), value.hasPrefix("mongodb://"),
+                   isLocal(value, also: ["mongodb"])
+                {
+                    return "\(key) is a local MongoDB URL"
+                }
+            }
+            return url(env, schemes: ["mongodb"])
         },
     ]
 

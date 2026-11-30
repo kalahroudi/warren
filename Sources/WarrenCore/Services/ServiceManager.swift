@@ -11,6 +11,7 @@ public enum ServiceError: Error, Equatable, LocalizedError, Sendable {
     case databaseFailed(String)
     case invalidDatabaseName(String)
     case noDatabases(String)
+    case invalidBucketName(String)
 
     public var errorDescription: String? {
         switch self {
@@ -24,6 +25,8 @@ public enum ServiceError: Error, Equatable, LocalizedError, Sendable {
         case let .invalidDatabaseName(name):
             "'\(name)' is not a database name Warren creates (letters, digits and underscores, starting with a letter)"
         case let .noDatabases(name): "\(name) has no databases"
+        case let .invalidBucketName(name):
+            "'\(name)' is not a bucket name (3 to 63 lower-case letters, digits and hyphens)"
         }
     }
 }
@@ -108,8 +111,9 @@ public struct ServiceManager: Sendable {
             service.version = installed.version
             service.url = installed.kind == .mailpit ? "smtp://\(ServiceRecipe.host):\(installed.port)" : recipe
                 .connection.url
-            service.webURL = installed.kind == .mailpit ? recipe.connection.url : nil
+            service.webURL = recipe.webConsole
             service.databases = installed.databases
+            service.secret = installed.secret
             return service
         }
     }
@@ -122,17 +126,26 @@ public struct ServiceManager: Sendable {
 
     public func isProgramInstalled(_ kind: ServiceKind, version: String) -> Bool {
         let program = paths.serviceProgram(kind, version: version)
-        let binary = kind == .mailpit ? "mailpit" : "bin/\(Self.mainBinary(kind))"
-        return FileManager.default.isExecutableFile(atPath: program.appendingPathComponent(binary).path)
+        return FileManager.default.isExecutableFile(atPath: program.appendingPathComponent(Self.mainBinary(kind)).path)
     }
 
+    /// The server program, relative to the unpacked folder.
     static func mainBinary(_ kind: ServiceKind) -> String {
         switch kind {
-        case .postgres: "postgres"
-        case .mysql: "mysqld"
-        case .redis: "valkey-server"
+        case .postgres: "bin/postgres"
+        case .mysql: "bin/mysqld"
+        case .redis: "bin/valkey-server"
         case .mailpit: "mailpit"
+        case .s3: "versitygw"
+        case .meilisearch: "meilisearch"
+        case .typesense: "typesense-server"
+        case .mongodb: "bin/mongod"
         }
+    }
+
+    /// A random key of 32 hexadecimal characters.
+    static func newSecret() -> String {
+        (0 ..< 16).map { _ in String(format: "%02x", UInt8.random(in: 0 ... 255)) }.joined()
     }
 
     /// Downloads the version if its program is missing and records the instance with free ports. Installing an
@@ -156,6 +169,9 @@ public struct ServiceManager: Sendable {
             id: release.instanceID, kind: kind, version: release.version, port: 0
         )
         service.version = release.version
+        if kind.needsSecret, service.secret == nil {
+            service.secret = try keptSecret(for: service.id)
+        }
         if service.port == 0 {
             service.port = try choosePort(kind.portChoices, for: service)
         }
@@ -168,6 +184,22 @@ public struct ServiceManager: Sendable {
         try store.save(service)
         onProgress("\(release.label) is installed")
         return service
+    }
+
+    /// The instance's key, kept in its data folder so removing the service without its data and adding it again
+    /// keeps the key a site's `.env` already has.
+    private func keptSecret(for id: String) throws -> String {
+        let file = paths.serviceHome(id).appendingPathComponent("secret")
+        if let kept = try? String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+           !kept.isEmpty
+        {
+            return kept
+        }
+        let secret = Self.newSecret()
+        try FileManager.default.createDirectory(at: paths.serviceHome(id), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        try Data(secret.utf8).write(to: file)
+        return secret
     }
 
     private func choosePort(_ choices: [Int], for service: InstalledService) throws -> Int {
@@ -201,12 +233,19 @@ public struct ServiceManager: Sendable {
         let scratch = parent.appendingPathComponent(".partial-\(UUID().uuidString)", isDirectory: true)
         try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? manager.removeItem(at: scratch) }
-        let result = try Shell.run("/usr/bin/tar", ["-xzf", archive.path, "-C", scratch.path])
-        guard result.status == 0 else { throw ToolInstallError.extractionFailed(result.output) }
+        let binary = Self.mainBinary(release.kind)
+        if try Self.isArchive(release.asset(for: .current).url) {
+            let result = try Shell.run("/usr/bin/tar", ["-xzf", archive.path, "-C", scratch.path])
+            guard result.status == 0 else { throw ToolInstallError.extractionFailed(result.output) }
+        } else {
+            // A bare executable, as Meilisearch publishes it.
+            let target = scratch.appendingPathComponent(binary)
+            try manager.copyItem(at: archive, to: target)
+            try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+        }
         let top = folder.map { scratch.appendingPathComponent($0, isDirectory: true) } ?? scratch
-        let binary = release.kind == .mailpit ? "mailpit" : "bin/\(Self.mainBinary(release.kind))"
         guard manager.fileExists(atPath: top.appendingPathComponent(binary).path) else {
-            throw ToolInstallError.binaryMissing(Self.mainBinary(release.kind))
+            throw ToolInstallError.binaryMissing(binary)
         }
         for unused in Self.unused(release.kind) {
             try? manager.removeItem(at: top.appendingPathComponent(unused))
@@ -215,13 +254,20 @@ public struct ServiceManager: Sendable {
         try manager.moveItem(at: top, to: destination)
     }
 
-    /// Parts of an archive a development server never uses: debug builds, headers, static libraries and manuals.
+    static func isArchive(_ url: URL) -> Bool {
+        url.lastPathComponent.hasSuffix(".tar.gz") || url.pathExtension == "tgz"
+    }
+
+    /// Parts of an archive a development server never uses: debug builds, headers, static libraries, manuals, and
+    /// MongoDB's sharding router.
     static func unused(_ kind: ServiceKind) -> [String] {
         switch kind {
         case .mysql:
             ["bin/mysqld-debug", "lib/plugin/debug", "lib/mecab", "lib/libmysqlclient.a", "include", "docs", "man"]
         case .postgres: ["include"]
-        case .redis, .mailpit: []
+        case .mongodb: ["bin/mongos", "bin/install_compass", "macos_mongodb.plist"]
+        case .typesense: ["typesense-server.md5.txt"]
+        case .redis, .mailpit, .s3, .meilisearch: []
         }
     }
 
@@ -297,6 +343,9 @@ public struct ServiceManager: Sendable {
 
     public func createDatabase(_ id: String, name: String) throws {
         let service = try service(id)
+        if service.kind == .s3 {
+            return try createBucket(service, name: name)
+        }
         guard ServiceRecipe.isValidDatabaseName(name) else { throw ServiceError.invalidDatabaseName(name) }
         guard let command = recipe(service).createDatabaseCommand(name)
         else { throw ServiceError.noDatabases(service.label) }
@@ -321,6 +370,9 @@ public struct ServiceManager: Sendable {
 
     public func databases(_ id: String) throws -> [String] {
         let service = try service(id)
+        if service.kind == .s3 {
+            return try buckets(service)
+        }
         guard let command = recipe(service).listDatabasesCommand()
         else { throw ServiceError.noDatabases(service.label) }
         let result = try Shell.run(command[0], Array(command.dropFirst()))
@@ -329,44 +381,6 @@ public struct ServiceManager: Sendable {
         }
         return result.output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-    }
-
-    // MARK: Services for a site
-
-    /// The installed instance of the line, the newest installed one when no line is asked for, or a new install.
-    private func instance(
-        _ kind: ServiceKind, line: String?, onProgress: @Sendable (String) -> Void
-    ) async throws -> InstalledService {
-        let installed = list().filter { $0.kind == kind }
-        let newest = installed.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-        let match = line.flatMap { line in
-            installed.first { $0.line == line || $0.version.hasPrefix(line) }
-        }
-        if let found = line == nil ? newest : match {
-            return found
-        }
-        return try await install(kind, line: line, onProgress: onProgress)
-    }
-
-    /// Gets a site what its plan's service step needs: installs and starts the instance, creates the site's database
-    /// for a database server, and returns the `.env` values that point the site at it.
-    public func prepare(
-        _ kind: ServiceKind, line: String?, siteID: String, database: String?,
-        onProgress: @Sendable (String) -> Void = { _ in }
-    ) async throws -> [String: String] {
-        var service = try await instance(kind, line: line.flatMap { $0.isEmpty ? nil : $0 }, onProgress: onProgress)
-        try await start(service.id, onProgress: onProgress)
-        service = try self.service(service.id)
-        var name: String?
-        if kind.sideBySide {
-            let chosen = database ?? service.databases[siteID] ?? ServiceRecipe.databaseName(forSite: siteID)
-            try createDatabase(service.id, name: chosen)
-            onProgress("Database \(chosen) is ready on \(service.label)")
-            service.databases[siteID] = chosen
-            try store.save(service)
-            name = chosen
-        }
-        return recipe(service).environment(database: name)
     }
 }
 

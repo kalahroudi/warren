@@ -275,12 +275,14 @@ public struct PlanRunner: Sendable {
         }
         let target = directory.appendingPathComponent(".env")
         let current = FileManager.default.fileExists(atPath: target.path) ? EnvFile(contentsOf: target) : nil
-        // A database name the user already chose in .env is kept; an example's default is replaced by one per site.
+        // A database or bucket name the user already chose in .env is kept; an example's default is replaced by one
+        // per site.
         let example = plan.env.example.map { directory.appendingPathComponent($0) }
-        let exampleName = example.map { EnvFile(contentsOf: $0) }?["DB_DATABASE"]
-        let chosen = current?["DB_DATABASE"].flatMap { name in
-            name.isEmpty || name == exampleName || !ServiceRecipe.isValidDatabaseName(name)
-                || ServiceRecipe.wellKnownDefaults["DB_DATABASE"]?.contains(name.lowercased()) == true ? nil : name
+        let key = ServiceRecipe.siteDataKey(kind)
+        let exampleName = key.flatMap { example.map { EnvFile(contentsOf: $0) }?[$0] }
+        let chosen = key.flatMap { current?[$0] }.flatMap { name in
+            name.isEmpty || name == exampleName || !ServiceRecipe.isValidSiteDataName(kind, name)
+                || key.flatMap { ServiceRecipe.wellKnownDefaults[$0] }?.contains(name.lowercased()) == true ? nil : name
         }
         let values = try await ServiceManager(paths: paths).prepare(
             kind, line: step.payload["line"], siteID: site.id, database: chosen, onProgress: emit
@@ -290,7 +292,8 @@ public struct PlanRunner: Sendable {
             return
         }
         let written = try EnvEditor.point(
-            values, file: target, example: example, defaults: ServiceRecipe.wellKnownDefaults
+            values, file: target, example: example, defaults: ServiceRecipe.wellKnownDefaults,
+            adding: ServiceRecipe.addedWhenMissing(kind)
         )
         emit(written.isEmpty ? ".env already points at it" : "Set \(written.joined(separator: ", ")) in .env")
         if written.contains(where: { $0.hasPrefix("DB_") || $0 == "DATABASE_URL" }) {

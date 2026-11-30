@@ -88,18 +88,17 @@ struct ServiceTests {
 
     // MARK: Recipes
 
-    private func recipe(_ kind: ServiceKind, port: Int, web: Int? = nil) -> ServiceRecipe {
+    private func recipe(_ kind: ServiceKind, port: Int, web: Int? = nil, secret: String? = nil) -> ServiceRecipe {
         let release = ServiceCatalog.release(kind: kind, line: nil)!
-        return ServiceRecipe(
-            service: InstalledService(
-                id: release.instanceID,
-                kind: kind,
-                version: release.version,
-                port: port,
-                webPort: web
-            ),
-            paths: paths
+        var service = InstalledService(
+            id: release.instanceID,
+            kind: kind,
+            version: release.version,
+            port: port,
+            webPort: web
         )
+        service.secret = secret
+        return ServiceRecipe(service: service, paths: paths)
     }
 
     @Test func everyServerListensOnLoopbackOnly() {
@@ -231,12 +230,35 @@ struct ServiceTests {
         #expect(plan.steps.first { $0.id == "service-mysql" }?.payload["line"] == "8.4")
     }
 
-    @Test func aServiceWarrenDoesNotOfferWaits() throws {
+    @Test func minioSettingsGetTheS3StorageStep() throws {
         let site = try laravel("MINIO_ENDPOINT=http://127.0.0.1:9000\n")
         let plan = SetupPlanner(paths: paths).plan(for: site, registered: false, inventory: [])
-        guard case .waiting? = plan.steps.first(where: { $0.id == "service-minio" })?.state else {
-            Issue.record("MinIO should wait")
-            return
-        }
+        let step = plan.steps.first { $0.id == "service-s3" }
+        #expect(step?.state == .todo)
+        #expect(step?.payload["service"] == "s3")
+        #expect(step?.detail.contains("Downloads S3 storage") == true)
+    }
+
+    @Test func missingEndpointSettingsAreAddedAndChosenValuesKept() throws {
+        let env = root.appendingPathComponent(".env")
+        try "FILESYSTEM_DISK=s3\nAWS_ACCESS_KEY_ID=\nAWS_SECRET_ACCESS_KEY=\nAWS_DEFAULT_REGION=us-east-1\nAWS_BUCKET=\n"
+            .write(to: env, atomically: true, encoding: .utf8)
+        let values = recipe(.s3, port: 9000, web: 9001, secret: "k").environment(database: "shop")
+        let written = try EnvEditor.point(
+            values, file: env, example: nil, defaults: ServiceRecipe.wellKnownDefaults,
+            adding: ServiceRecipe.addedWhenMissing(.s3)
+        )
+        #expect(Set(written) == Set(values.keys).subtracting(["AWS_DEFAULT_REGION"]))
+        let text = try String(contentsOf: env, encoding: .utf8)
+        #expect(text.hasSuffix("AWS_ENDPOINT=http://127.0.0.1:9000\nAWS_USE_PATH_STYLE_ENDPOINT=true\n"))
+        #expect(text.contains("AWS_BUCKET=shop\n") && text.contains("AWS_SECRET_ACCESS_KEY=k\n"))
+        #expect(SetupPlanner.envPoints(EnvFile(text), at: recipe(.s3, port: 9000, secret: "k"), site: "shop"))
+        // A second run changes nothing, and a bucket the user named is kept.
+        #expect(try EnvEditor.point(values, file: env, example: nil, adding: ServiceRecipe.addedWhenMissing(.s3))
+            .isEmpty)
+        try text.replacingOccurrences(of: "AWS_BUCKET=shop", with: "AWS_BUCKET=media")
+            .write(to: env, atomically: true, encoding: .utf8)
+        #expect(try EnvEditor.point(values, file: env, example: nil, defaults: ServiceRecipe.wellKnownDefaults)
+            == [])
     }
 }

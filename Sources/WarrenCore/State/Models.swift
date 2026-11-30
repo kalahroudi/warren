@@ -51,8 +51,10 @@ public struct Service: Identifiable, Hashable, Sendable {
     public var url: String?
     /// The web interface, for a service that has one.
     public var webURL: String?
-    /// Databases Warren created for sites: site id to name.
+    /// Databases (or buckets) Warren created for sites: site id to name.
     public var databases: [String: String] = [:]
+    /// The key a client or the web console signs in with, for services that have one.
+    public var secret: String?
 
     public init(id: String, name: String, kind: String, port: Int, running: Bool, memoryMB: Int) {
         self.id = id

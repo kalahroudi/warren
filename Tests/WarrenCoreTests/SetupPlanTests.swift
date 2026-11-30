@@ -163,27 +163,37 @@ struct SetupPlanTests {
             Case(env: "REDIS_URL=redis://127.0.0.1:6379\n", id: "redis"),
             Case(env: "CACHE_STORE=redis\n", id: "redis"),
             Case(env: "MAIL_MAILER=smtp\nMAIL_HOST=mailpit\n", id: "mailpit"),
-            Case(env: "MINIO_ROOT_USER=x\n", id: "minio"),
-            Case(env: "AWS_ENDPOINT=http://localhost:9000\n", id: "minio"),
+            Case(env: "MINIO_ROOT_USER=x\n", id: "s3"),
+            Case(env: "AWS_ENDPOINT=http://localhost:9000\n", id: "s3"),
+            Case(env: "AWS_ENDPOINT=http://minio:9000\n", id: "s3"),
+            Case(env: "FILESYSTEM_DISK=s3\nAWS_ACCESS_KEY_ID=\n", id: "s3"),
+            Case(env: "SCOUT_DRIVER=meilisearch\n", id: "meilisearch"),
+            Case(env: "MEILISEARCH_HOST=http://meilisearch:7700\n", id: "meilisearch"),
+            Case(env: "SCOUT_DRIVER=typesense\n", id: "typesense"),
+            Case(env: "TYPESENSE_HOST=localhost\n", id: "typesense"),
+            Case(env: "DB_CONNECTION=mongodb\n", id: "mongodb"),
+            Case(env: "MONGODB_URI=mongodb://127.0.0.1:27017\n", id: "mongodb"),
+            Case(env: "MONGODB_URI=mongodb://app:secret@localhost:27017/shop\n", id: "mongodb"),
         ]
         for item in cases {
             let result = try plan(["package.json": nextPackage, ".env.example": item.env])
             #expect(result.services.map(\.id) == [item.id], "\(item.env)")
             let service = try #require(step(result, "service-\(item.id)"))
             #expect(service.detail.contains(".env.example"))
-            // Warren runs every one of these except MinIO, which waits.
-            if item.id == "minio" {
-                #expect(service.state == .waiting("MinIO is not offered by Warren yet"))
-            } else {
-                #expect(service.state == .todo)
-                #expect(service.payload["service"] == item.id)
-            }
+            #expect(service.state == .todo)
+            #expect(service.payload["service"] == item.id)
         }
-        let none = try plan([
-            "package.json": nextPackage,
-            ".env.example": "APP_NAME=x\nDB_CONNECTION=sqlite\nMAIL_HOST=smtp.example.com\n"
-        ])
-        #expect(none.services.isEmpty)
+        // Cloud settings and Laravel's untouched example ask for nothing.
+        for env in [
+            "APP_NAME=x\nDB_CONNECTION=sqlite\nMAIL_HOST=smtp.example.com\n",
+            "FILESYSTEM_DISK=s3\nAWS_ACCESS_KEY_ID=AKIAREALKEY\n",
+            "FILESYSTEM_DISK=local\nAWS_ACCESS_KEY_ID=\nAWS_BUCKET=\nSCOUT_DRIVER=collection\n",
+            "MONGODB_URI=mongodb+srv://cluster0.example.net\n",
+            "MEILISEARCH_HOST=https://ms-1.meilisearch.io\n",
+        ] {
+            let none = try plan(["package.json": nextPackage, ".env.example": env])
+            #expect(none.services.isEmpty, "\(env)")
+        }
     }
 
     // MARK: Application setup

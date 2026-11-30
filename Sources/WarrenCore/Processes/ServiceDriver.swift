@@ -17,12 +17,17 @@ public struct ServiceConnection: Equatable, Sendable {
     public let user: String?
     /// A connection string with the details filled in, when the service has a standard one.
     public let url: String?
+    /// The generated key a client signs in with, for services that have one.
+    public let secret: String?
 
-    public init(host: String = "127.0.0.1", port: Int, user: String? = nil, url: String? = nil) {
+    public init(
+        host: String = "127.0.0.1", port: Int, user: String? = nil, url: String? = nil, secret: String? = nil
+    ) {
         self.host = host
         self.port = port
         self.user = user
         self.url = url
+        self.secret = secret
     }
 }
 
@@ -156,8 +161,14 @@ public struct NativeDriver: ServiceDriver {
         throw ServiceStartError.notReady(seconds: Int(timeout))
     }
 
+    /// `launchctl bootout` can return while a server is still flushing, and starting it again then fails because
+    /// launchd still has the job. So this waits, up to the stop timeout, until launchd has let go of it.
     public func stop(_ service: ServiceInstance) async throws {
         try host.stop(label: label(service), stem: stem(service))
+        let deadline = Date().addingTimeInterval(TimeInterval(service.stopTimeout + 5))
+        while Date() < deadline, host.launch.isLoaded(label: label(service)) {
+            try await Task.sleep(nanoseconds: 250_000_000)
+        }
     }
 
     private func isReady(_ service: ServiceInstance) -> Bool {

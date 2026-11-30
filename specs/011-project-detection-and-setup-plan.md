@@ -81,7 +81,8 @@ Surveyed 2026-10-16.
 | MySQL | `DB_CONNECTION` of `mysql`/`mariadb`, or a `mysql://` URL |
 | Redis | `REDIS_HOST`, `REDIS_URL`, or a cache, queue or session setting of `redis` |
 | Mailpit | `MAIL_MAILER=smtp` with a `MAIL_HOST` that is `mailpit`, `mailhog`, `localhost` or `127.0.0.1` |
-| MinIO | `AWS_ENDPOINT`/`AWS_URL` containing a local host, or `MINIO_*` keys |
+| S3 storage (was MinIO; amended by 048) | `AWS_ENDPOINT`/`AWS_URL` with a local host, `MINIO_*` keys, or `FILESYSTEM_DISK=s3` with no key of the user's own |
+| Meilisearch, Typesense, MongoDB (048) | `SCOUT_DRIVER`, a local `MEILISEARCH_HOST`/`TYPESENSE_HOST`, `DB_CONNECTION=mongodb` or a local `mongodb://` URL |
 
 The table is data in one file with a test per row. Evidence is always shown with the step ("because `.env.example` sets `DB_CONNECTION=pgsql`"), so a wrong guess is visible and can be dismissed.
 

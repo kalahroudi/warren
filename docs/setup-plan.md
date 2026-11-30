@@ -27,7 +27,7 @@ After the site is added, the plan stays on its page as a **Setup** card, re-chec
 | Install a runtime | the project needs one that is not installed. When it names no version, Warren suggests the newest | no |
 | Install dependencies | `npm ci` or `npm install`, `pnpm install`, `yarn install`, `bun install`, `composer install`, `uv sync`, or `uv pip install -r requirements.txt` | yes |
 | Create `.env` | `.env` is missing and `.env.example` (or `.sample`, `.dist`, `.template`) exists | no |
-| Start a service | the env file points at PostgreSQL, MySQL, Redis, Mailpit or MinIO | no |
+| Start a service | the env file points at PostgreSQL, MySQL, MongoDB, Redis, Mailpit, S3 storage, Meilisearch or Typesense | no |
 | Generate the application key | Laravel with an empty `APP_KEY` | yes |
 | Create the SQLite database | Laravel with `DB_CONNECTION=sqlite` | no |
 | Set up the database tables | Laravel `artisan migrate`, Django `manage.py migrate` | yes |
