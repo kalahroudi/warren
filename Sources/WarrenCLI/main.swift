@@ -15,6 +15,7 @@ usage: warren <command>
   site start|stop|restart <id> start or stop a site (see: warren site start)
   site status [id] [--json]    which sites are running
   site logs <id> [-n N] [--follow]  the site's log
+  site processes <id>          queue, scheduler, Vite and other processes beside the server
   site new <template> <name>   create a project from a template or --blank <kind> (see: warren template list)
   template list [--json]       the starters Warren can create
   site clone <repo> [name]     clone a repository as a site (see: warren site clone)
@@ -156,6 +157,7 @@ func runSite(_ arguments: [String], registry: SiteRegistry) async throws {
         if let site = try? registry.show(id: id) {
             try? SiteProcesses(paths: registry.paths, routesChanged: {}).stop(site)
             SitePorts(paths: registry.paths).forget(id)
+            CompanionSettings(paths: registry.paths).forget(site: id)
             // A removed site is no longer shared, and what Warren created for its share is removed.
             try? await SiteSharing(paths: registry.paths, reloadProxy: { [] }).stop(id)
             ShareStore(paths: registry.paths).forget(id)
@@ -195,7 +197,8 @@ case "site" where arguments.dropFirst().first == "new":
     } catch {
         fail(error.localizedDescription)
     }
-case "site" where ["start", "stop", "restart", "status", "logs"].contains(arguments.dropFirst().first ?? ""):
+case "site" where ["start", "stop", "restart", "status", "logs", "processes", "process"]
+    .contains(arguments.dropFirst().first ?? ""):
     do {
         try await runSiteProcess(arguments[1], Array(arguments.dropFirst(2)), paths: .fromEnvironment())
     } catch {

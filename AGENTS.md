@@ -49,6 +49,7 @@ just warren share quick <id>             # public trycloudflare.com link, no acc
 just warren share domain <id> --host <name>.example.com [--access-email a@b.c]   # needs: warren share cloudflare connect
 just warren share stop <id>
 just warren service list                 # PostgreSQL, MySQL, Redis, Mailpit; see docs/services.md
+just warren site processes <id>          # queue, scheduler, Vite, Reverb; see docs/laravel.md
 ```
 
 The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|services|add|setup|popover` opens a window (or the popover) at launch.

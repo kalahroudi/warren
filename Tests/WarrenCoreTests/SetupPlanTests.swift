@@ -233,7 +233,7 @@ struct SetupPlanTests {
         files["package.json"] = nextPackage
         let result = try plan(files)
         for found in result.steps {
-            let expected = ["dependencies", "app-key", "migrate"].contains(found.id)
+            let expected = ["dependencies", "frontend", "app-key", "migrate"].contains(found.id)
             #expect(found.runsProjectCode == expected, "\(found.id)")
         }
     }

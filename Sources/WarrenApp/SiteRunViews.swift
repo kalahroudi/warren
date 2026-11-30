@@ -97,4 +97,48 @@ extension SitesView {
             }
         }
     }
+
+    /// The processes that run beside the site's server, each with a switch. They start and stop with the site.
+    @ViewBuilder
+    func processesCard(_ site: Site) -> some View {
+        let list = siteRun.companions[site.id] ?? []
+        if model.snapshot.isLive {
+            Card {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionLabel(text: "Processes")
+                    ForEach(list) { status in
+                        HStack(alignment: .top, spacing: 10) {
+                            StatusDot(running: status.state.word == "running", warning: status.state.word == "crashed")
+                                .padding(.top, 4)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(status.companion.title).font(.system(size: 12.5, weight: .medium))
+                                Text(status.companion.detail).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                Text(status.companion.command).font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                            Spacer()
+                            if status.state.word != "stopped" {
+                                Button("Log") {
+                                    NSWorkspace.shared.activateFileViewerSelecting(
+                                        [siteRun.companionLog(site.id, status.id)]
+                                    )
+                                }
+                                .controlSize(.small)
+                            }
+                            ServiceToggle(isOn: status.enabled) {
+                                siteRun.setCompanion(status.id, enabled: $0, site: site.id)
+                            }
+                            .disabled(siteRun.busy.contains(site.id))
+                        }
+                    }
+                    Text(site.state == .running ? "Switched-on processes run while the site runs."
+                        : "Switched-on processes start with the site.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            .opacity(list.isEmpty ? 0 : 1)
+            .frame(height: list.isEmpty ? 0 : nil)
+            .task(id: "\(site.id)-\(site.state)") { await siteRun.loadCompanions(site.id) }
+        }
+    }
 }

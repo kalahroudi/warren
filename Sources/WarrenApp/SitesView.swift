@@ -133,6 +133,7 @@ struct SitesView: View {
             }
             runtimeCard(site)
             setupCard(site)
+            processesCard(site)
             logsCard(site)
             ShareCard(site: site, isLive: model.snapshot.isLive, share: share)
             HStack(spacing: 10) {
