@@ -9,6 +9,7 @@ struct SitesView: View {
     @ObservedObject var runtimes: RuntimesModel
     @ObservedObject var setupRun: SetupRunModel
     @ObservedObject var siteRun: SiteRunModel
+    @ObservedObject var share: ShareModel
     let addSite: () -> Void
 
     var body: some View {
@@ -78,8 +79,8 @@ struct SitesView: View {
                 Text("\(site.stack) · \(site.runtime)").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
-            if site.relayURL != nil {
-                Chip(text: "Relay", tint: .blue)
+            if site.shareURL != nil {
+                Chip(text: "Shared", tint: .blue)
             }
             StatusDot(running: site.state == .running, warning: site.state == .crashed)
         }
@@ -123,7 +124,7 @@ struct SitesView: View {
             runtimeCard(site)
             setupCard(site)
             logsCard(site)
-            relayCard(site)
+            ShareCard(site: site, isLive: model.snapshot.isLive, share: share)
             HStack(spacing: 10) {
                 info("Framework", site.stack)
                 info("Runtime", site.runtime)
@@ -246,27 +247,6 @@ struct SitesView: View {
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-
-    private func relayCard(_ site: Site) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionLabel(text: "Share")
-                if let url = site.relayURL {
-                    HStack {
-                        Text(url).font(.system(size: 13, design: .monospaced))
-                        Spacer()
-                        Button("Copy") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(url, forType: .string)
-                        }
-                    }
-                } else {
-                    Text("Not shared. Tailscale and Cloudflare options arrive with the sharing specs.")
-                        .font(.system(size: 12.5)).foregroundStyle(.secondary)
                 }
             }
         }

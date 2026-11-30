@@ -83,6 +83,7 @@ public final class LiveProvider: StateProvider {
 
     private func liveSites() -> [Site] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let sharing = SiteSharing(paths: paths)
         return ((try? SiteRegistry(paths: paths).list()) ?? []).map { site in
             let runtime = RuntimeResolver.requirements(for: site).map(\.label).joined(separator: ", ")
             let label = runtime.isEmpty ? Self.noRuntime : runtime
@@ -97,7 +98,7 @@ public final class LiveProvider: StateProvider {
                 detail: port.map { ":\($0)" } ?? Self.detail(for: detection),
                 path: site.path.hasPrefix(home) ? "~" + site.path.dropFirst(home.count) : site.path,
                 state: run.state,
-                relayURL: nil,
+                shareURL: sharing.status(of: site.id).url,
                 startLine: detection.id == nil && detection.command == nil ? "" : detection.startLine,
                 managed: run.managed,
                 exitCode: run.exitCode

@@ -27,7 +27,8 @@ public struct Site: Identifiable, Hashable, Sendable {
     public let detail: String
     public let path: String
     public var state: RunState
-    public let relayURL: String?
+    /// The public link while the site is shared and live (specs 023 and 026).
+    public let shareURL: String?
     /// How the site is started or served, from framework detection. Empty when unknown.
     public var startLine = ""
     /// False for a server found running that Warren did not start, which Warren cannot stop.
