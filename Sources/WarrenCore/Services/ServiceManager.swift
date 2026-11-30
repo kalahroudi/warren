@@ -333,26 +333,28 @@ public struct ServiceManager: Sendable {
 
     // MARK: Services for a site
 
+    /// The installed instance of the line, the newest installed one when no line is asked for, or a new install.
+    private func instance(
+        _ kind: ServiceKind, line: String?, onProgress: @Sendable (String) -> Void
+    ) async throws -> InstalledService {
+        let installed = list().filter { $0.kind == kind }
+        let newest = installed.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
+        let match = line.flatMap { line in
+            installed.first { $0.line == line || $0.version.hasPrefix(line) }
+        }
+        if let found = line == nil ? newest : match {
+            return found
+        }
+        return try await install(kind, line: line, onProgress: onProgress)
+    }
+
     /// Gets a site what its plan's service step needs: installs and starts the instance, creates the site's database
     /// for a database server, and returns the `.env` values that point the site at it.
     public func prepare(
         _ kind: ServiceKind, line: String?, siteID: String, database: String?,
         onProgress: @Sendable (String) -> Void = { _ in }
     ) async throws -> [String: String] {
-        let installed = list().filter { $0.kind == kind }
-        var service: InstalledService = if let line, !line.isEmpty,
-                                           let match = installed
-                                           .first(where: { $0.line == line || $0.version.hasPrefix(line) })
-        {
-            match
-        } else if line?.isEmpty ?? true, let newest = installed.max(by: { $0.version.compare(
-            $1.version,
-            options: .numeric
-        ) == .orderedAscending }) {
-            newest
-        } else {
-            try await install(kind, line: line, onProgress: onProgress)
-        }
+        var service = try await instance(kind, line: line.flatMap { $0.isEmpty ? nil : $0 }, onProgress: onProgress)
         try await start(service.id, onProgress: onProgress)
         service = try self.service(service.id)
         var name: String?

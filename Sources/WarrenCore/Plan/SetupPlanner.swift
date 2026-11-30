@@ -69,12 +69,11 @@ public struct SetupPlanner: Sendable {
         )
         steps = applyingMemory(to: steps, site: site.id)
         // A database service still to set up means its tables are not there yet, whatever ran before.
-        if steps
-            .contains(where: {
-                $0.kind == .service && $0.state == .todo && ["service-postgres", "service-mysql"].contains($0.id)
-            }),
-            let migrate = steps.firstIndex(where: { $0.id == "migrate" }), steps[migrate].state.isDone
-        {
+        let databaseSteps: Set = ["service-postgres", "service-mysql"]
+        let databasePending = steps.contains { step in
+            step.kind == .service && step.state == .todo && databaseSteps.contains(step.id)
+        }
+        if databasePending, let migrate = steps.firstIndex(where: { $0.id == "migrate" }), steps[migrate].state.isDone {
             steps[migrate].state = .todo
         }
         return SetupPlan(
@@ -186,11 +185,11 @@ public struct SetupPlanner: Sendable {
         let fileManager = FileManager.default
         let installed = files.directory.appendingPathComponent(folder)
         guard fileManager.fileExists(atPath: installed.path) else { return false }
-        guard let lockfile,
-              let lockDate = try? fileManager
-              .attributesOfItem(atPath: files.directory.appendingPathComponent(lockfile)
-                  .path)[.modificationDate] as? Date,
-              let folderDate = try? fileManager.attributesOfItem(atPath: installed.path)[.modificationDate] as? Date
+        func modified(_ url: URL) -> Date? {
+            (try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        }
+        guard let lockfile, let lockDate = modified(files.directory.appendingPathComponent(lockfile)),
+              let folderDate = modified(installed)
         else { return true }
         return folderDate >= lockDate
     }
