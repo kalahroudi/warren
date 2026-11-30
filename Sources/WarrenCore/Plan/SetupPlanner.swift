@@ -256,13 +256,14 @@ public struct SetupPlanner: Sendable {
         var detail = "Wanted because \(need.evidence)."
         if let installed {
             detail += " Uses \(installed.label) on port \(installed.port)"
-            detail += kind.sideBySide ? ", with a database for this site." : "."
+            detail += kind == .s3 ? ", with a bucket for this site." : kind.keepsSiteData
+                ? ", with a database for this site." : "."
         } else if let release {
             detail += " Downloads \(release.label) (about \(release.downloadMB) MB) from \(release.source)."
         }
         detail += " Points .env at it, keeping values you changed."
         let ready = installed.map { service in
-            PortCheck.isListening(service.port) && (!kind.sideBySide || service.databases[site.id] != nil)
+            PortCheck.isListening(service.port) && (!kind.keepsSiteData || service.databases[site.id] != nil)
                 && Self.envPoints(env.current, at: ServiceRecipe(service: service, paths: paths), site: site.id)
         } ?? false
         var payload = ["service": kind.rawValue]
@@ -274,14 +275,6 @@ public struct SetupPlanner: Sendable {
             state: release == nil && installed == nil ? .waiting("no version is offered") : ready ? .done : .todo,
             waitsFor: waitsFor, enabledByDefault: true, payload: payload
         )
-    }
-
-    /// `.env` already has the host and port of the service.
-    static func envPoints(_ env: EnvFile?, at recipe: ServiceRecipe, site _: String) -> Bool {
-        guard let env else { return false }
-        let wanted = recipe.environment(database: nil)
-        let keys = ["DB_PORT", "REDIS_PORT", "MAIL_PORT"].filter { wanted[$0] != nil && env[$0] != nil }
-        return keys.allSatisfy { env[$0] == wanted[$0] }
     }
 
     // MARK: Application setup and database
@@ -339,5 +332,25 @@ public struct SetupPlanner: Sendable {
             detail: "Runs the project's migrations. Safe to run again.", command: command, runsProjectCode: true,
             state: state, waitsFor: before.map(\.id) + services.map(\.id), enabledByDefault: true
         )]
+    }
+}
+
+extension SetupPlanner {
+    /// `.env` already has the host and port of the service.
+    static func envPoints(_ env: EnvFile?, at recipe: ServiceRecipe, site _: String) -> Bool {
+        guard let env else { return false }
+        let wanted = recipe.environment(database: nil)
+        let required = recipe.addedWhenMissing
+        let keys = [
+            "DB_PORT",
+            "REDIS_PORT",
+            "MAIL_PORT",
+            "AWS_ENDPOINT",
+            "MEILISEARCH_HOST",
+            "TYPESENSE_PORT",
+            "MONGODB_URI"
+        ]
+        .filter { wanted[$0] != nil && (env[$0] != nil || required.contains($0)) }
+        return keys.allSatisfy { env[$0] == wanted[$0] }
     }
 }

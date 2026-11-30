@@ -10,8 +10,11 @@ public struct InstalledService: Codable, Equatable, Sendable {
     public var port: Int
     /// The web interface's port, for services that have one.
     public var webPort: Int?
-    /// Databases created for sites: site id to database name.
+    /// Databases (or S3 buckets) created for sites: site id to name.
     public var databases: [String: String] = [:]
+    /// The generated key for services that need one: S3 storage's secret key, the search servers' API key. Only
+    /// reachable from this Mac, like the databases' passwordless users.
+    public var secret: String?
 
     public init(id: String, kind: ServiceKind, version: String, port: Int, webPort: Int? = nil) {
         self.id = id

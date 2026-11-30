@@ -106,17 +106,30 @@ public enum EnvEditor {
     /// Points a site at a service Warren runs. Only variables the file already lists are written, and only where the
     /// value is still empty, a placeholder, what the example file says, or a well-known default (`known`), so a value
     /// the user chose is never replaced.
-    /// Empty values are written too (a database user with no password). Returns the names that changed.
+    /// Empty values are written too (a database user with no password). Names in `adding` that the file does not
+    /// list at all are appended. Returns the names that changed.
     @discardableResult
     public static func point(
-        _ values: [String: String], file: URL, example: URL?, defaults known: [String: Set<String>] = [:]
+        _ values: [String: String], file: URL, example: URL?, defaults known: [String: Set<String>] = [:],
+        adding: Set<String> = []
     ) throws -> [String] {
         let original = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let current = EnvFile(original)
         let defaults = example.map { EnvFile(contentsOf: $0) }
         var lines = original.components(separatedBy: "\n")
         var written: [String] = []
-        for (name, value) in values.sorted(by: { $0.key < $1.key }) {
+        let missing = values.filter { adding.contains($0.key) && current[$0.key] == nil }
+        if !missing.isEmpty {
+            if lines.last == "" {
+                lines.removeLast()
+            }
+            for (name, value) in missing.sorted(by: { $0.key < $1.key }) {
+                lines.append("\(name)=\(quoted(value))")
+                written.append(name)
+            }
+            lines.append("")
+        }
+        for (name, value) in values.sorted(by: { $0.key < $1.key }) where missing[name] == nil {
             guard let existing = current[name], existing != value,
                   existing.isEmpty || EnvFile.isPlaceholder(existing) || existing == defaults?[name] || existing == "null"
                   || known[name]?.contains(existing.lowercased()) == true,

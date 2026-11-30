@@ -197,7 +197,8 @@ struct ServicesView: View {
                     Text("\(service.memoryMB) MB in memory").font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 if !service.databases.isEmpty {
-                    Text("Databases: " + service.databases.sorted { $0.key < $1.key }.map(\.value)
+                    Text((service.kind == "Object storage" ? "Buckets: " : "Databases: ") + service.databases
+                        .sorted { $0.key < $1.key }.map(\.value)
                         .joined(separator: ", "))
                         .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
                 }
@@ -217,6 +218,10 @@ struct ServicesView: View {
             if let url = service.url {
                 Button("Copy URL") { services.copy(url) }
                     .help(url)
+            }
+            if let secret = service.secret {
+                Button("Copy key") { services.copy(secret) }
+                    .help("The key sites and the web console sign in with")
             }
             Menu("More") {
                 Button("Show log") { services.showLog(service.id) }

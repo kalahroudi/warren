@@ -17,7 +17,7 @@ public struct ServiceRecipe: Sendable {
         paths.serviceProgram(service.kind, version: service.version)
     }
 
-    private var data: URL {
+    var data: URL {
         paths.serviceData(service.id)
     }
 
@@ -25,8 +25,16 @@ public struct ServiceRecipe: Sendable {
         program.appendingPathComponent("bin/\(name)").path
     }
 
-    private var mailpitBinary: String {
-        program.appendingPathComponent("mailpit").path
+    private var mainBinary: String {
+        program.appendingPathComponent(ServiceManager.mainBinary(service.kind)).path
+    }
+
+    /// The access key of S3 storage's only user. The secret key is generated per instance.
+    public static let s3AccessKey = "warren"
+    public static let s3Region = "us-east-1"
+
+    var secret: String {
+        service.secret ?? ""
     }
 
     public static let host = "127.0.0.1"
@@ -68,16 +76,49 @@ public struct ServiceRecipe: Sendable {
             ]
             readiness = .port(service.port)
         case .mailpit:
-            executable = mailpitBinary
+            executable = mainBinary
             arguments = [
                 "--smtp", "\(Self.host):\(port)", "--listen", "\(Self.host):\(service.webPort ?? 8025)",
                 "--database", data.appendingPathComponent("mailpit.db").path,
             ]
             readiness = .port(service.webPort ?? service.port)
+        case .s3:
+            executable = mainBinary
+            let web = "\(Self.host):\(service.webPort ?? 9001)"
+            arguments = [
+                "--port", "\(Self.host):\(port)", "--webui", web, "--webui-gateways", "http://\(Self.host):\(port)",
+                "--region", Self.s3Region, "--quiet", "posix", data.path,
+            ]
+            readiness = .port(service.port)
+        case .meilisearch:
+            executable = mainBinary
+            arguments = [
+                "--db-path", data.appendingPathComponent("data.ms").path, "--http-addr", "\(Self.host):\(port)",
+                "--env", "development", "--no-analytics",
+                "--dump-dir", data.appendingPathComponent("dumps").path,
+                "--snapshot-dir", data.appendingPathComponent("snapshots").path,
+                "--max-indexing-memory", "1GiB",
+            ]
+            readiness = .port(service.port)
+        case .typesense:
+            executable = mainBinary
+            arguments = [
+                "--data-dir", data.path, "--api-address", Self.host, "--api-port", port,
+                "--peering-address", Self.host, "--peering-port", String(service.webPort ?? 8107), "--enable-cors",
+            ]
+            // The port opens seconds before the server accepts requests; `/health` answers 200 only then.
+            readiness = .command(["/usr/bin/curl", "-sf", "-o", "/dev/null", "http://\(Self.host):\(port)/health"])
+        case .mongodb:
+            executable = mainBinary
+            arguments = [
+                "--dbpath", data.path, "--bind_ip", Self.host, "--port", port, "--nounixsocket",
+                "--wiredTigerCacheSizeGB", "0.25", "--setParameter", "diagnosticDataCollectionEnabled=false",
+            ]
+            readiness = .port(service.port)
         }
         return ServiceInstance(
             id: service.id, name: service.label, program: executable, arguments: arguments,
-            environment: ["LANG": "en_US.UTF-8", "TZ": TimeZone.current.identifier],
+            environment: ["LANG": "en_US.UTF-8", "TZ": TimeZone.current.identifier].merging(secretEnvironment) { $1 },
             dataDirectory: paths.serviceHome(service.id), readiness: readiness, connection: connection,
             stopTimeout: service.kind.stopTimeout
         )
@@ -98,6 +139,30 @@ public struct ServiceRecipe: Sendable {
             return ServiceConnection(port: port, url: "redis://\(Self.host):\(port)")
         case .mailpit:
             return ServiceConnection(port: port, url: "http://\(Self.host):\(service.webPort ?? 8025)")
+        case .s3:
+            return ServiceConnection(
+                port: port, user: Self.s3AccessKey, url: "http://\(Self.host):\(port)", secret: service.secret
+            )
+        case .meilisearch, .typesense:
+            return ServiceConnection(port: port, url: "http://\(Self.host):\(port)", secret: service.secret)
+        case .mongodb:
+            return ServiceConnection(port: port, url: "mongodb://\(Self.host):\(port)")
+        }
+    }
+
+    /// The page to open in the browser, for services that have one.
+    public var webConsole: String? {
+        guard service.kind.hasWebConsole else { return nil }
+        return "http://\(Self.host):\(service.kind == .meilisearch ? service.port : service.webPort ?? service.port)"
+    }
+
+    /// Keys go to the server through its environment, never its arguments, so `ps` does not show them.
+    private var secretEnvironment: [String: String] {
+        switch service.kind {
+        case .s3: ["ROOT_ACCESS_KEY_ID": Self.s3AccessKey, "ROOT_SECRET_ACCESS_KEY": secret]
+        case .meilisearch: ["MEILI_MASTER_KEY": secret]
+        case .typesense: ["TYPESENSE_API_KEY": secret]
+        default: [:]
         }
     }
 
@@ -114,7 +179,7 @@ public struct ServiceRecipe: Sendable {
             guard !manager.fileExists(atPath: data.appendingPathComponent("mysql").path) else { return [] }
             try? manager.removeItem(at: data)
             return [[tool("mysqld"), "--defaults-file=\(mysqlConfig.path)", "--initialize-insecure"]]
-        case .redis, .mailpit:
+        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
             try manager.createDirectory(at: data, withIntermediateDirectories: true)
             return []
         }
@@ -167,7 +232,7 @@ public struct ServiceRecipe: Sendable {
         case .mysql:
             return [tool("mysql"), "--no-defaults", "-h", Self.host, "-P", port, "-uroot", "-e",
                     "CREATE DATABASE IF NOT EXISTS `\(name)`"]
-        case .redis, .mailpit:
+        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
             return nil
         }
     }
@@ -182,7 +247,7 @@ public struct ServiceRecipe: Sendable {
         case .mysql:
             return [tool("mysql"), "--no-defaults", "-h", Self.host, "-P", port, "-uroot", "-e",
                     "DROP DATABASE IF EXISTS `\(name)`"]
-        case .redis, .mailpit:
+        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
             return nil
         }
     }
@@ -197,45 +262,8 @@ public struct ServiceRecipe: Sendable {
             return [tool("mysql"), "--no-defaults", "-h", Self.host, "-P", port, "-uroot", "-N", "-e",
                     "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN "
                         + "('mysql','information_schema','performance_schema','sys') ORDER BY 1"]
-        case .redis, .mailpit:
+        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
             return nil
-        }
-    }
-
-    // MARK: Settings for a site
-
-    /// Values frameworks and starter files ship with, which stand in for "not chosen yet". A value outside these is
-    /// the user's, and is never replaced.
-    public static let wellKnownDefaults: [String: Set<String>] = [
-        "DB_HOST": ["127.0.0.1", "localhost", "mysql", "mariadb", "pgsql", "postgres", "db", "database"],
-        "DB_PORT": ["3306", "5432"],
-        "DB_DATABASE": ["laravel", "forge", "homestead", "app", "database"],
-        "DB_USERNAME": ["root", "postgres", "forge", "homestead", "sail", "user"],
-        "DB_PASSWORD": ["password", "secret", "root", "postgres", "homestead"],
-        "REDIS_HOST": ["127.0.0.1", "localhost", "redis"],
-        "REDIS_PORT": ["6379"],
-        "MAIL_HOST": ["127.0.0.1", "localhost", "mailpit", "mailhog"],
-        "MAIL_PORT": ["1025", "2525"],
-        "MAIL_MAILER": ["log", "array"],
-    ]
-
-    /// The `.env` values that point a site at this service. Laravel's names, plus the URL forms other frameworks use.
-    public func environment(database: String?) -> [String: String] {
-        let port = String(service.port)
-        switch service.kind {
-        case .postgres, .mysql:
-            let user = service.kind == .postgres ? "postgres" : "root"
-            let scheme = service.kind == .postgres ? "postgresql" : "mysql"
-            var values = ["DB_HOST": Self.host, "DB_PORT": port, "DB_USERNAME": user, "DB_PASSWORD": ""]
-            if let database {
-                values["DB_DATABASE"] = database
-                values["DATABASE_URL"] = "\(scheme)://\(user)@\(Self.host):\(port)/\(database)"
-            }
-            return values
-        case .redis:
-            return ["REDIS_HOST": Self.host, "REDIS_PORT": port, "REDIS_URL": "redis://\(Self.host):\(port)"]
-        case .mailpit:
-            return ["MAIL_MAILER": "smtp", "MAIL_HOST": Self.host, "MAIL_PORT": port, "MAIL_SCHEME": "smtp"]
         }
     }
 }

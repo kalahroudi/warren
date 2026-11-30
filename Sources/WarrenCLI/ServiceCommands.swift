@@ -8,13 +8,14 @@ usage: warren service <command>
 
   list [--json]                      installed services, their state and ports
   available [--json]                 versions that can be installed
-  install <kind>[@line]              install and record a service (postgres, mysql, redis, mailpit)
-  start|stop <id>                    start or stop one (ids: postgres-18, mysql-8.4, redis, mailpit)
+  install <kind>[@line]              install and record a service (postgres, mysql, redis, mailpit, s3,
+                                     meilisearch, typesense, mongodb)
+  start|stop <id>                    start or stop one (ids: postgres-18, mysql-8.4, redis, mailpit, s3, ...)
   remove <id> [--delete-data]        stop and remove it; data is kept unless --delete-data
   logs <id> [-n N]                   the service's log
-  connection <id> [--json]           host, port, user and URL
-  db list <id>                       databases in a PostgreSQL or MySQL service
-  db create|drop <id> <name>         create a database (safe to repeat) or drop one
+  connection <id> [--json]           host, port, user, URL and key
+  db list <id>                       databases in a PostgreSQL or MySQL service, or buckets in S3 storage
+  db create|drop <id> <name>         create a database or bucket (safe to repeat), or drop a database
 """
 
 private struct ServiceOutput: Encodable {
@@ -42,6 +43,8 @@ private struct ConnectionOutput: Encodable {
     let port: Int
     let user: String?
     let url: String?
+    let secret: String?
+    let console: String?
 }
 
 func runService(_ arguments: [String], paths: WarrenPaths) async throws {
@@ -74,12 +77,21 @@ func runService(_ arguments: [String], paths: WarrenPaths) async throws {
         let text = (try? String(contentsOf: manager.logs(of: id), encoding: .utf8)) ?? ""
         print(text.split(separator: "\n").suffix(count).joined(separator: "\n"))
     case let ("connection", id?):
-        let connection = try manager.recipe(manager.service(id)).connection
+        let recipe = try manager.recipe(manager.service(id))
+        let connection = recipe.connection
         if json {
             printJSON(ConnectionOutput(host: connection.host, port: connection.port, user: connection.user,
-                                       url: connection.url))
+                                       url: connection.url, secret: connection.secret, console: recipe.webConsole))
         } else {
             print(connection.url ?? "\(connection.host):\(connection.port)")
+            if let user = connection.user, let secret = connection.secret {
+                print("access key: \(user)\nsecret key: \(secret)")
+            } else if let secret = connection.secret {
+                print("key: \(secret)")
+            }
+            if let console = recipe.webConsole {
+                print("console: \(console)")
+            }
         }
     case ("db", _):
         try runDatabase(rest, manager: manager)
@@ -136,7 +148,8 @@ private func runDatabase(_ rest: [String], manager: ServiceManager) throws {
     case ("db", "create"):
         guard rest.count == 4 else { throw CLIError(serviceUsage) }
         try manager.createDatabase(rest[2], name: rest[3])
-        print("database \(rest[3]) is ready on \(rest[2])")
+        let noun = manager.store.get(rest[2])?.kind == .s3 ? "bucket" : "database"
+        print("\(noun) \(rest[3]) is ready on \(rest[2])")
     case ("db", "drop"):
         guard rest.count == 4 else { throw CLIError(serviceUsage) }
         try manager.dropDatabase(rest[2], name: rest[3])

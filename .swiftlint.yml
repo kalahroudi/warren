@@ -6,7 +6,7 @@ disabled_rules:
   - nesting
   - opening_brace
 identifier_name:
-  excluded: [id]
+  excluded: [id, s3]
 line_length: 140
 function_body_length: 100
 type_body_length: 300

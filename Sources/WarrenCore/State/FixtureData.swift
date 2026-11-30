@@ -40,7 +40,7 @@ extension FixtureProvider {
         Service(id: "redis", name: "Redis 7", kind: "Cache and queues", port: 6379, running: true, memoryMB: 18),
         Service(id: "mysql", name: "MySQL 8.4", kind: "Database", port: 3306, running: false, memoryMB: 0),
         Service(id: "mailpit", name: "Mailpit", kind: "Mail catcher", port: 8025, running: true, memoryMB: 12),
-        Service(id: "minio", name: "MinIO", kind: "S3 storage", port: 9000, running: false, memoryMB: 0),
+        Service(id: "s3", name: "S3 storage", kind: "Object storage", port: 9000, running: false, memoryMB: 0),
         Service(id: "meilisearch", name: "Meilisearch", kind: "Search", port: 7700, running: false, memoryMB: 0),
     ]
 
