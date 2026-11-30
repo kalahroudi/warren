@@ -4,6 +4,7 @@ import AppKit
 
 // Everything visible is owned by AppDelegate: the menu bar item, its popover, and the windows.
 MainActor.assumeIsolated {
+    SingleInstance.ensure()
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
