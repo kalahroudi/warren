@@ -48,6 +48,21 @@ struct CloudflareAPITests {
         try await account.verifyToken()
         #expect(CloudflareStub.requests(token).map(\.line).last == "GET accounts/acc/tokens/verify")
 
+        // A dashboard account token with only the four permissions cannot list accounts; its zones name the account.
+        let (scoped, scopedToken) = CloudflareStub.api { request in
+            switch request.line {
+            case "GET user/tokens/verify": CloudflareStub.failure(401, code: 1000, "Invalid API Token")
+            case "GET accounts": CloudflareStub.ok("[]")
+            case "GET zones":
+                CloudflareStub.ok(#"[{"id":"z1","name":"example.com","account":{"id":"acc","name":"Ana"}}]"#)
+            case "GET accounts/acc/tokens/verify": CloudflareStub.ok(#"{"id":"x","status":"active"}"#)
+            default: CloudflareStub.failure(404, code: 1, "no")
+            }
+        }
+        try await scoped.verifyToken()
+        #expect(CloudflareStub.requests(scopedToken).map(\.line).last == "GET accounts/acc/tokens/verify")
+        #expect(try await scoped.reachableAccounts() == [CloudflareAccountInfo(id: "acc", name: "Ana")])
+
         let (bad, _) = CloudflareStub.api { _ in CloudflareStub.failure(401, code: 1000, "Invalid API Token") }
         await #expect(throws: CloudflareError.invalidToken) { try await bad.verifyToken() }
     }

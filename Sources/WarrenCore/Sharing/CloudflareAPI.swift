@@ -128,7 +128,8 @@ public struct CloudflareAPI: Sendable {
             guard result.status == "active" else { throw CloudflareError.invalidToken }
             return
         } catch let CloudflareError.api(status, _, _) where status == 401 || status == 403 || status == 400 {
-            guard let account = try? await accounts().first else { throw CloudflareError.invalidToken }
+            // An account-owned token (the dashboard's Account API tokens) is checked under its account.
+            guard let account = try? await reachableAccounts().first else { throw CloudflareError.invalidToken }
             let result: TokenStatus
             do {
                 result = try await send("GET", "accounts/\(account.id)/tokens/verify")
@@ -141,6 +142,21 @@ public struct CloudflareAPI: Sendable {
 
     public func accounts() async throws -> [CloudflareAccountInfo] {
         try await pages("accounts", query: [])
+    }
+
+    /// The accounts the token can work in. A token without account-read permission (Warren asks for none) cannot list
+    /// accounts, but every zone it can read names its account, so those are used instead.
+    public func reachableAccounts() async throws -> [CloudflareAccountInfo] {
+        if let listed = try? await accounts(), !listed.isEmpty {
+            return listed
+        }
+        let zones: [ZoneOwner] = try await pages("zones", query: [])
+        var seen = Set<String>()
+        return zones.map(\.account).filter { seen.insert($0.id).inserted }
+    }
+
+    private struct ZoneOwner: Decodable {
+        let account: CloudflareAccountInfo
     }
 
     public func zones(accountID: String) async throws -> [CloudflareZone] {
@@ -321,6 +337,12 @@ public struct CloudflareAPI: Sendable {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let envelope = try? JSONDecoder().decode(Envelope<Result>.self, from: data)
+        if ProcessInfo.processInfo.environment["WARREN_DEBUG_CLOUDFLARE"] == "1" {
+            // Method, path, status and Cloudflare's error; never the token or the body.
+            let error = envelope?.errors?.first.map { " error \($0.code.map(String.init) ?? "-"): \($0.message)" } ?? ""
+            let decoded = envelope == nil ? " (answer not understood)" : ""
+            FileHandle.standardError.write(Data("cloudflare: \(method) \(path) -> \(status)\(error)\(decoded)\n".utf8))
+        }
         guard let envelope, envelope.success, (200 ..< 300).contains(status) else {
             let first = envelope?.errors?.first
             throw CloudflareError.api(

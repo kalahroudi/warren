@@ -221,7 +221,7 @@ public struct CloudflareConnection: Sendable {
     public func accounts(token: String) async throws -> [CloudflareAccountInfo] {
         let api = makeAPI(token.trimmingCharacters(in: .whitespacesAndNewlines))
         try await api.verifyToken()
-        let accounts = try await api.accounts()
+        let accounts = try await api.reachableAccounts()
         guard !accounts.isEmpty else {
             throw CloudflareError.api(status: 200, code: nil, message: "the token cannot see any account")
         }

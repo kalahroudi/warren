@@ -177,6 +177,11 @@ private func readToken() throws -> String {
     guard let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
         throw CLIError("no token given")
     }
+    // A token is one word of plain characters; anything else is usually the wrong thing on the clipboard.
+    guard token.allSatisfy({ $0.isASCII && !$0.isWhitespace && !$0.isNewline }) else {
+        throw CLIError("that is not a Cloudflare API token (it has spaces or other characters a token never has). "
+            + "Copy the token itself, then run this again.")
+    }
     return token
 }
 
