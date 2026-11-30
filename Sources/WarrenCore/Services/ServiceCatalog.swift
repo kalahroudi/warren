@@ -187,9 +187,9 @@ public enum ServiceCatalog {
         )
     }()
 
-    /// Set from the `services-build` workflow's output when it publishes the release.
-    static let valkeyArm64 = "PENDING"
-    static let valkeyIntel = "PENDING"
+    /// From the `services-build` workflow's published release.
+    static let valkeyArm64 = "71f8e2613d8aee4906a5fa0779bbdd060c5c689f267d9604ff69976f6bec23db"
+    static let valkeyIntel = "dca6cb4a4be362ea7d290831e56ef0773ab8faee52e3829a9d6c5740a02ec764"
 
     // MARK: Mailpit
 

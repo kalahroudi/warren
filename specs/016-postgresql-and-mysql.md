@@ -81,7 +81,7 @@ Checked means verified. How is in each line.
 10. [x] Servers listen on loopback only (`lsof`: `127.0.0.1:5433`, `127.0.0.1:3306`, `127.0.0.1:1025`, `127.0.0.1:8025`; `ServiceTests.everyServerListensOnLoopbackOnly`).
 11. [ ] Nothing from this spec starts at login: plists are bootstrapped from `run/`, as in 015. **Not checked** with a real log-out.
 12. [x] The CLI commands work and `--json` output is stable (`list`, `available`, `install`, `start`, `stop`, `connection`, `db create|list` run on real servers).
-13. [ ] `./scripts/check.sh` passes. It passes except `ServiceTests.everyReleaseIsPinnedForBothArchitectures`, which fails on purpose until the Valkey release (017) is published and pinned.
+13. [x] `./scripts/check.sh` passes (310 tests), with the Valkey release pinned.
 
 ## Test plan
 
