@@ -37,7 +37,9 @@ enum ServiceHints {
         return nil
     }
 
-    private static let redisSettings = ["CACHE_DRIVER", "CACHE_STORE", "QUEUE_CONNECTION", "SESSION_DRIVER"]
+    private static let redisSettings = [
+        "CACHE_DRIVER", "CACHE_STORE", "QUEUE_CONNECTION", "SESSION_DRIVER", "BROADCAST_DRIVER",
+    ]
     private static let localHosts: Set = ["mailpit", "mailhog", "localhost", "127.0.0.1"]
 
     private static let rules: [Rule] = [
@@ -48,8 +50,9 @@ enum ServiceHints {
             connection($0, ["mysql", "mariadb"]) ?? url($0, schemes: ["mysql"])
         },
         Rule(id: "redis", name: "Redis") { env in
-            if let key = ["REDIS_HOST", "REDIS_URL"].first(where: { env[$0] != nil }) {
-                return "\(key) is set"
+            // Many examples list REDIS_HOST without using Redis, so only a driver set to Redis, or a URL, counts.
+            if let url = env["REDIS_URL"], url.lowercased().hasPrefix("redis") {
+                return "REDIS_URL is set"
             }
             return redisSettings.first { env[$0]?.lowercased() == "redis" }.map { "\($0)=redis" }
         },

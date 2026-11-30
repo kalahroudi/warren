@@ -18,7 +18,13 @@ public struct SetupPlanner: Sendable {
         let files = ProjectFiles(directory: directory)
         let detection = FrameworkDetector.detect(site: site)
         let envInfo = readEnv(in: directory)
-        let services = envInfo.example.map { ServiceHints.needs(in: $0.file, file: $0.name) } ?? []
+        // The project's own .env says what it uses once it exists, over what the example says.
+        let services: [ServiceNeed] = switch (envInfo.example, envInfo.current) {
+        case let (example?, current?): ServiceHints.needs(in: example.file.overlaid(by: current), file: ".env")
+        case let (nil, current?): ServiceHints.needs(in: current, file: ".env")
+        case let (example?, nil): ServiceHints.needs(in: example.file, file: example.name)
+        case (nil, nil): []
+        }
 
         let runtimes = plannedRuntimes(site: site, detection: detection, inventory: inventory)
         var steps: [PlanStep] = []
@@ -36,7 +42,8 @@ public struct SetupPlanner: Sendable {
         if let values = envValuesStep(envInfo, waitsFor: envStep.map { $0.state.isDone ? [] : [$0.id] } ?? []) {
             steps.append(values)
         }
-        let serviceSteps = services.map(serviceStep)
+        let envPending = steps.filter { ["env", "env-values"].contains($0.id) && !$0.state.isDone }.map(\.id)
+        let serviceSteps = services.map { serviceStep($0, site: site, env: envInfo, waitsFor: envPending) }
         steps += serviceSteps
         steps += applicationSteps(detection: detection, env: envInfo, directory: directory, steps: steps)
         steps += databaseSteps(detection: detection, steps: steps)
@@ -49,6 +56,14 @@ public struct SetupPlanner: Sendable {
             emptyVariables: envInfo.example?.file.unsetKeys ?? []
         )
         steps = applyingMemory(to: steps, site: site.id)
+        // A database service still to set up means its tables are not there yet, whatever ran before.
+        let databaseSteps: Set = ["service-postgres", "service-mysql"]
+        let databasePending = steps.contains { step in
+            step.kind == .service && step.state == .todo && databaseSteps.contains(step.id)
+        }
+        if databasePending, let migrate = steps.firstIndex(where: { $0.id == "migrate" }), steps[migrate].state.isDone {
+            steps[migrate].state = .todo
+        }
         return SetupPlan(
             siteID: site.id, folder: site.path, detection: detection, runtimes: runtimes,
             env: summary, services: services, steps: steps
@@ -212,12 +227,49 @@ public struct SetupPlanner: Sendable {
         )
     }
 
-    private func serviceStep(_ need: ServiceNeed) -> PlanStep {
-        PlanStep(
-            id: "service-\(need.id)", kind: .service, title: "Start \(need.name)",
-            detail: "Wanted because \(need.evidence).", command: nil, runsProjectCode: false,
-            state: .waiting("arrives with the service manager"), waitsFor: [], enabledByDefault: true
+    /// Installs and starts the service, creates the site's database, and points `.env` at it. Done when the service
+    /// is running and `.env` already points at it.
+    private func serviceStep(_ need: ServiceNeed, site: ResolvedSite, env: EnvInfo, waitsFor: [String]) -> PlanStep {
+        guard let kind = ServiceKind(rawValue: need.id) else {
+            return PlanStep(
+                id: "service-\(need.id)", kind: .service, title: "Start \(need.name)",
+                detail: "Wanted because \(need.evidence).", command: nil, runsProjectCode: false,
+                state: .waiting("\(need.name) is not offered by Warren yet"), waitsFor: [], enabledByDefault: true
+            )
+        }
+        let line = site.services[kind.rawValue] ?? site.services[need.name.lowercased()]
+        let release = ServiceCatalog.release(kind: kind, line: line)
+        let store = ServiceStore(paths: paths)
+        let installed = store.list().first { $0.kind == kind && (line == nil || $0.line == line) }
+        var detail = "Wanted because \(need.evidence)."
+        if let installed {
+            detail += " Uses \(installed.label) on port \(installed.port)"
+            detail += kind.sideBySide ? ", with a database for this site." : "."
+        } else if let release {
+            detail += " Downloads \(release.label) (about \(release.downloadMB) MB) from \(release.source)."
+        }
+        detail += " Points .env at it, keeping values you changed."
+        let ready = installed.map { service in
+            PortCheck.isListening(service.port) && (!kind.sideBySide || service.databases[site.id] != nil)
+                && Self.envPoints(env.current, at: ServiceRecipe(service: service, paths: paths), site: site.id)
+        } ?? false
+        var payload = ["service": kind.rawValue]
+        payload["line"] = line ?? installed?.line
+        return PlanStep(
+            id: "service-\(need.id)", kind: .service,
+            title: ready ? "\(installed?.label ?? need.name) is running" : "Start \(release?.label ?? need.name)",
+            detail: detail, command: nil, runsProjectCode: false,
+            state: release == nil && installed == nil ? .waiting("no version is offered") : ready ? .done : .todo,
+            waitsFor: waitsFor, enabledByDefault: true, payload: payload
         )
+    }
+
+    /// `.env` already has the host and port of the service.
+    static func envPoints(_ env: EnvFile?, at recipe: ServiceRecipe, site _: String) -> Bool {
+        guard let env else { return false }
+        let wanted = recipe.environment(database: nil)
+        let keys = ["DB_PORT", "REDIS_PORT", "MAIL_PORT"].filter { wanted[$0] != nil && env[$0] != nil }
+        return keys.allSatisfy { env[$0] == wanted[$0] }
     }
 
     // MARK: Application setup and database
@@ -257,13 +309,23 @@ public struct SetupPlanner: Sendable {
         default: return []
         }
         let before = steps.filter { ["dependencies", "env", "app-key", "sqlite"].contains($0.id) && !$0.state.isDone }
-        let waitingService = steps.first { $0.kind == .service && !$0.state.isDone }
-        let state: PlanStepState = waitingService
+        // Migrations need the database; Redis and mail do not hold them up.
+        let services = steps.filter {
+            $0.kind == .service && !$0.state.isDone && ["service-postgres", "service-mysql"].contains($0.id)
+        }
+        let blocked = services.first {
+            if case .waiting = $0.state {
+                true
+            } else {
+                false
+            }
+        }
+        let state: PlanStepState = blocked
             .map { .waiting("after \($0.title.replacingOccurrences(of: "Start ", with: ""))") } ?? .todo
         return [PlanStep(
             id: "migrate", kind: .database, title: "Set up the database tables",
             detail: "Runs the project's migrations. Safe to run again.", command: command, runsProjectCode: true,
-            state: state, waitsFor: before.map(\.id) + (waitingService.map { [$0.id] } ?? []), enabledByDefault: true
+            state: state, waitsFor: before.map(\.id) + services.map(\.id), enabledByDefault: true
         )]
     }
 }

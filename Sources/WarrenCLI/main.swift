@@ -24,6 +24,7 @@ usage: warren <command>
   dns <command>                local DNS for your domains (see: warren dns)
   runtime <command>            Node, Bun, PHP and Python versions (see: warren runtime)
   share <command>              share a site on the internet through Cloudflare (see: warren share)
+  service <command>            PostgreSQL, MySQL, Redis and Mailpit (see: warren service)
   setup status                 which setup steps are done
   --version                    print the version
 
@@ -233,6 +234,12 @@ case "runtime":
 case "share":
     do {
         try await runShare(Array(arguments.dropFirst()), paths: .fromEnvironment())
+    } catch {
+        fail(error.localizedDescription)
+    }
+case "service":
+    do {
+        try await runService(Array(arguments.dropFirst()), paths: .fromEnvironment())
     } catch {
         fail(error.localizedDescription)
     }

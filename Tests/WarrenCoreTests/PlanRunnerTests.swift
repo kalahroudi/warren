@@ -110,7 +110,7 @@ struct PlanRunnerTests {
         let steps = [
             step("a"), step("done", state: .done), step("later", state: .waiting("x")),
             step("optional", enabled: false), step("site", kind: .site, own: true), step("b"),
-            step("svc", kind: .service, own: true),
+            step("svc", kind: .service, state: .waiting("not offered"), own: true),
         ]
         let (summary, _) = await run(plan(steps), executor: executor)
         #expect(executor.commands == [["a"], ["b"]])

@@ -21,7 +21,7 @@ One row is one spec is one PR. Mockup: https://claude.ai/artifact/QdJZC1qARd8Sbc
 | 014 | GitHub import and env/secret prompts | 3 Add site |
 | 015 | Process manager: starting sites, PHP and static serving, `ServiceDriver` interface (native) | 4 Services |
 | 016 | PostgreSQL and MySQL | 4 Services |
-| 017 | Redis, Mailpit, MinIO | 4 Services |
+| 017 | Redis (Valkey) and Mailpit; MinIO dropped (no maintained binaries) | 4 Services |
 | 018 | Service catalog as data | 4 Services |
 | 019 | Container driver and docker-compose mapping | 4 Services |
 | 020 | MCP server: read tools | 5 Agents |

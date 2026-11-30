@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            // WARREN_OPEN=main|add|setup|popover opens that window at launch, for demos and tests.
+            // WARREN_OPEN=main|services|add|setup|popover opens that window at launch, for demos and tests.
             if let target = ProcessInfo.processInfo.environment["WARREN_OPEN"] {
                 self?.open(target)
             } else {
@@ -90,6 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func open(_ target: String) {
         switch target {
+        case "services":
+            model.section = .services
+            windows.openMain()
         case "add": windows.openAddSite()
         case "setup": windows.openSetup()
         case "popover": togglePopover()
