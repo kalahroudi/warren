@@ -4,7 +4,7 @@ Run a few lines of PHP, TypeScript or JavaScript and see what they print and the
 
 ## In the app
 
-Open **Scratchpad** from the main window's toolbar, or **Open scratchpad** on a site's page. Pick the language and the context (Standalone or a site), write code, press **⌘↩**. **Stop** (⌘.) ends a run; a run also stops after 30 seconds.
+Open **Scratchpad** from the menu bar (the popover's **Scratchpad ⌘J** button, its gear menu, or the icon's right-click menu), the main window's toolbar, or **Open scratchpad** on a site's page. Pick the language and the context (Standalone or a site), write code, press **⌘↩**. **Stop** (⌘.) ends a run; a run also stops after 30 seconds.
 
 - **Standalone** uses the newest PHP or Node Warren has installed. If there is none, the window offers to install it.
 - **In a site** the code runs in the site's folder with the site's runtime version and packages. A Laravel app is booted first, so models, facades, `config()` and the database work. Other Composer projects get `vendor/autoload.php`. TypeScript uses the project's `tsx` when it has one.

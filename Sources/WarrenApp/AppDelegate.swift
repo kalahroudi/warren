@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             siteRun: siteRun,
             openMain: { [weak self] in self?.open { $0.openMain() } },
             openSetup: { [weak self] in self?.open { $0.openSetup() } },
+            openScratchpad: { [weak self] in self?.open { $0.openScratchpad() } },
             close: { [weak self] in self?.popover.performClose(nil) }
         )
         let controller = NSHostingController(rootView: view)
@@ -120,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Open Warren", action: #selector(openMain), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Add site…", action: #selector(openAddSite), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open Scratchpad", action: #selector(openScratchpad), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Set up Warren…", action: #selector(openSetup), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Warren", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -130,6 +132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func openMain() {
         windows.openMain()
+    }
+
+    @objc private func openScratchpad() {
+        windows.openScratchpad()
     }
 
     @objc private func openAddSite() {
