@@ -34,6 +34,8 @@ public struct ProxyRoute: Equatable, Sendable {
     public let siteID: String
     public let domains: [String]
     public let target: ProxyTarget
+    /// The port of the site's WebSocket server (Reverb), which gets the site's `/app` and `/apps` paths.
+    public var realtimePort: Int?
 }
 
 public struct ProxySkippedSite: Equatable, Sendable {
@@ -121,7 +123,12 @@ public enum CaddyConfig {
         var skipped: [ProxySkippedSite] = []
         for site in sites.sorted(by: { $0.id < $1.id }) {
             switch SiteServing.target(for: site, paths: paths) {
-            case let .success(target): routes.append(ProxyRoute(siteID: site.id, domains: site.domains, target: target))
+            case let .success(target):
+                let marker = try? String(contentsOf: paths.realtimeMarker(site.id), encoding: .utf8)
+                routes.append(ProxyRoute(
+                    siteID: site.id, domains: site.domains, target: target,
+                    realtimePort: marker.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                ))
             case let .failure(reason): skipped.append(ProxySkippedSite(
                     siteID: site.id,
                     domains: site.domains,
@@ -178,12 +185,21 @@ public enum CaddyConfig {
             "handle": [["handler": "static_response", "status_code": 200, "body": selfCheckBody]],
             "terminal": true,
         ]
-        var httpRoutes: [[String: Any]] = [selfCheck] + routes.map { route in
-            [
+        var httpRoutes: [[String: Any]] = [selfCheck] + routes.flatMap { route -> [[String: Any]] in
+            let realtime: [[String: Any]] = route.realtimePort.map { port in
+                [[
+                    "match": [[
+                        "host": route.domains, "path": ["/app/*", "/apps/*"], "remote_ip": ["ranges": loopback],
+                    ]],
+                    "handle": handlers(for: .server(port: port)),
+                    "terminal": true,
+                ]]
+            } ?? []
+            return realtime + [[
                 "match": [["host": route.domains, "remote_ip": ["ranges": loopback]]],
                 "handle": handlers(for: route.target),
                 "terminal": true,
-            ]
+            ]]
         }
         // A site that is not running still gets its certificate and a plain page, instead of a browser error.
         httpRoutes += stopped.filter { !$0.domains.isEmpty }.map { site in

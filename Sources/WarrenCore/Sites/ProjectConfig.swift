@@ -13,6 +13,8 @@ public struct ProjectConfig: Equatable, Codable, Sendable {
     public var command: String?
     public var port: Int?
     public var services: [String: String] = [:]
+    /// Processes that run next to the site: name to command, or an empty command to switch a detected one off.
+    public var processes: [String: String] = [:]
     public var warnings: [String] = []
 
     public init() {}
@@ -40,7 +42,7 @@ public struct ProjectConfig: Equatable, Codable, Sendable {
         return try parse(String(contentsOf: file, encoding: .utf8))
     }
 
-    private static let sections: Set = ["runtime", "run", "services"]
+    private static let sections: Set = ["runtime", "run", "services", "processes"]
 
     private mutating func read(_ root: TOMLTable) throws {
         for key in root.keys.sorted() {
@@ -63,6 +65,12 @@ public struct ProjectConfig: Equatable, Codable, Sendable {
             switch (section, key) {
             case ("runtime", _): runtimes[key] = try table.string(forKey: key)
             case ("services", _): services[key] = try table.string(forKey: key)
+            case ("processes", _):
+                guard Self.isProcessName(key) else {
+                    warnings.append("process name '\(key)' ignored (lowercase letters, digits and hyphens)")
+                    continue
+                }
+                processes[key] = try table.string(forKey: key)
             case ("run", "command"): command = try table.string(forKey: key)
             case ("run", "port"):
                 let number = try table.integer(forKey: key)
@@ -71,6 +79,13 @@ public struct ProjectConfig: Equatable, Codable, Sendable {
             default: warnings.append("unknown key '\(section).\(key)' ignored")
             }
         }
+    }
+}
+
+extension ProjectConfig {
+    static func isProcessName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= 32 && name.first?.isLetter == true
+            && name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }
     }
 }
 

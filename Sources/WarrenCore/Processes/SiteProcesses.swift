@@ -42,7 +42,7 @@ public struct SiteProcesses: Sendable {
     public let host: JobHost
     public let ports: SitePorts
     private let manager: RuntimeManager
-    private let routesChanged: @Sendable () -> Void
+    let routesChanged: @Sendable () -> Void
 
     /// `routesChanged` runs after a site starts or stops, so the proxy picks up its route.
     public init(
@@ -125,13 +125,8 @@ public struct SiteProcesses: Sendable {
             routesChanged()
             return
         }
-        let plan = SetupPlanner(paths: paths).plan(
-            for: site, registered: true, inventory: (try? manager.inventory()) ?? [],
-            tools: (try? manager.installedTools()) ?? []
-        )
-        let missing = manager.needs(for: plan).filter { !$0.isInstalled }.map(\.requirement.label)
-        guard missing.isEmpty else { throw StartError.runtimeMissing(missing) }
-        let environment = manager.siteEnvironment(plan: plan, base: Self.baseEnvironment)
+        let plan = runtimePlan(site)
+        let environment = try siteEnvironment(site, plan: plan)
         if site.port == nil, detection.kind == .php {
             try await startPHP(site, detection: detection, plan: plan, environment: environment, timeout: timeout)
         } else {
@@ -139,6 +134,22 @@ public struct SiteProcesses: Sendable {
                 site, detection: detection, environment: environment, timeout: timeout, approve: approve
             )
         }
+        try await startCompanions(site, approve: approve)
+    }
+
+    private func runtimePlan(_ site: ResolvedSite) -> SetupPlan {
+        SetupPlanner(paths: paths).plan(
+            for: site, registered: true, inventory: (try? manager.inventory()) ?? [],
+            tools: (try? manager.installedTools()) ?? []
+        )
+    }
+
+    /// The site's runtimes first on `PATH`, as its server and companions get them. Fails when one is missing.
+    func siteEnvironment(_ site: ResolvedSite, plan: SetupPlan? = nil) throws -> [String: String] {
+        let plan = plan ?? runtimePlan(site)
+        let missing = manager.needs(for: plan).filter { !$0.isInstalled }.map(\.requirement.label)
+        guard missing.isEmpty else { throw StartError.runtimeMissing(missing) }
+        return manager.siteEnvironment(plan: plan, base: Self.baseEnvironment)
     }
 
     private func startServer(
@@ -247,6 +258,7 @@ public struct SiteProcesses: Sendable {
 
     /// Stops the site and everything it started. Safe to call when it is not running.
     public func stop(_ site: ResolvedSite) throws {
+        try stopCompanions(site)
         try host.stop(label: Self.label(site.id), stem: "site-\(site.id)")
         try host.stop(label: Self.phpLabel(site.id), stem: "php-\(site.id)")
         try? FileManager.default.removeItem(at: paths.staticMarker(site.id))

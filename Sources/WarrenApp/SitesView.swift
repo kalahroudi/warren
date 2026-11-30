@@ -122,6 +122,7 @@ struct SitesView: View {
             }
             runtimeCard(site)
             setupCard(site)
+            processesCard(site)
             logsCard(site)
             relayCard(site)
             HStack(spacing: 10) {

@@ -39,6 +39,14 @@ extension SetupPlanner {
             requirements.append(RuntimeRequirement(kind: implied, requested: version, source: .warrenConfig))
             proposed.insert(implied)
         }
+        // A PHP app with a front end (Laravel with Vite) also needs Node for its packages and dev server.
+        if detection.kind == .php,
+           Self.frontEndManager(ProjectFiles(directory: URL(fileURLWithPath: site.path))) != nil,
+           !requirements.contains(where: { $0.kind == .node || $0.kind == .bun })
+        {
+            requirements.append(RuntimeRequirement(kind: .node, requested: "lts", source: .warrenConfig))
+            proposed.insert(.node)
+        }
         return requirements.map { requirement in
             let installed = inventory.filter { $0.kind == requirement.kind }.map(\.version)
             return PlannedRuntime(
@@ -49,6 +57,18 @@ extension SetupPlanner {
                 requirement: requirement
             )
         }
+    }
+
+    /// The package manager of a PHP project's front end, when it lists packages.
+    static func frontEndManager(_ files: ProjectFiles) -> PackageManager? {
+        guard files.hasPackageJSON, !files.nodeDependencies.isEmpty else { return nil }
+        if files.exists("bun.lock") || files.exists("bun.lockb") {
+            return .bun
+        }
+        if files.exists("pnpm-lock.yaml") {
+            return .pnpm
+        }
+        return files.exists("yarn.lock") ? .yarn : .npm
     }
 
     /// The runtime a project needs even when it names no version.

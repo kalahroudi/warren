@@ -35,6 +35,18 @@ public struct SetupPlanner: Sendable {
         let runtimeIDs = steps.filter { !$0.state.isDone }.map(\.id)
 
         steps += dependenciesSteps(detection: detection, files: files, waitsFor: runtimeIDs)
+        if detection.kind == .php, let frontEnd = Self.frontEndManager(files) {
+            var front = detection
+            front.packageManager = frontEnd
+            steps += dependenciesSteps(detection: front, files: files, waitsFor: runtimeIDs).map { step in
+                PlanStep(
+                    id: "frontend", kind: .dependencies,
+                    title: step.state.isDone ? "Front-end packages installed" : "Install front-end packages",
+                    detail: step.detail, command: step.command, runsProjectCode: true, state: step.state,
+                    waitsFor: step.waitsFor, enabledByDefault: true
+                )
+            }
+        }
         let envStep = envFileStep(envInfo, directory: directory)
         if let envStep {
             steps.append(envStep)

@@ -45,6 +45,7 @@ just warren site start <id>    # start a site; see docs/running-sites.md
 just warren site new --blank node demo   # new project; see docs/new-projects.md
 just warren site clone acme/shop         # import a repo; see docs/github-import.md
 just warren service list                 # PostgreSQL, MySQL, Redis, Mailpit; see docs/services.md
+just warren site processes <id>          # queue, scheduler, Vite, Reverb; see docs/laravel.md
 ```
 
 The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|services|add|setup|popover` opens a window (or the popover) at launch.
