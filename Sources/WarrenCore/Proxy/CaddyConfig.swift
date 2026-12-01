@@ -140,7 +140,15 @@ public enum CaddyConfig {
             }
         }
         var servers = shareServers(routes: routes, stopped: skipped, shares: shares)
-        servers["warren"] = ["listen": [":\(ports.https)"], "routes": siteRoutes(routes: routes, stopped: skipped)]
+        servers["warren"] = [
+            "listen": [":\(ports.https)"],
+            "routes": siteRoutes(routes: routes, stopped: skipped),
+            // Caddy's own redirect drops a non-standard HTTPS port, so Warren writes its own (`redirectServer`).
+            "automatic_https": ["disable_redirects": true],
+            // Plain HTTP sent to the HTTPS port gets a redirect instead of Go's "HTTP request to an HTTPS server".
+            "listener_wrappers": [["wrapper": "http_redirect"], ["wrapper": "tls"]],
+        ]
+        servers["warren-http"] = redirectServer(ports: ports)
         let json = try render(
             servers: servers, domains: [selfCheckDomain] + routes.flatMap(\.domains) + skipped.flatMap(\.domains),
             ports: ports, paths: paths, socket: socket
@@ -238,6 +246,31 @@ public enum CaddyConfig {
             "terminal": true,
         ])
         return httpRoutes
+    }
+
+    /// Plain HTTP on the HTTP port: a permanent redirect to the same host and path on the HTTPS port, which is kept in
+    /// the URL unless it is 443. Like the HTTPS server, it answers loopback clients only.
+    static func redirectServer(ports: ProxyPorts) -> [String: Any] {
+        let port = ports.https == 443 ? "" : ":\(ports.https)"
+        return [
+            "listen": [":\(ports.http)"],
+            "automatic_https": ["disable": true],
+            "routes": [
+                [
+                    "match": [["remote_ip": ["ranges": loopback]]],
+                    "handle": [[
+                        "handler": "static_response",
+                        "status_code": 308,
+                        "headers": ["Location": ["https://{http.request.host}\(port){http.request.uri}"]],
+                    ]],
+                    "terminal": true,
+                ],
+                [
+                    "handle": [["handler": "static_response", "status_code": 403, "body": "Warren: local access only"]],
+                    "terminal": true,
+                ],
+            ],
+        ]
     }
 
     private static var notRunning: [String: Any] {

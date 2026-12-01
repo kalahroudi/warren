@@ -117,7 +117,7 @@ struct ShareCaddyTests {
             shares: ["a": 5100, "b": 5101, "gone": 5102]
         )
         let servers = try servers(plan)
-        #expect(Set(servers.keys) == ["warren", "share-a", "share-b"])
+        #expect(Set(servers.keys) == ["warren", "warren-http", "share-a", "share-b"])
         let shared = try #require(servers["share-a"])
         #expect(shared["listen"] as? [String] == ["127.0.0.1:5100"])
         #expect((shared["automatic_https"] as? [String: Any])?["disable"] as? Bool == true)
@@ -136,7 +136,7 @@ struct ShareCaddyTests {
 
     @Test func noSharesMeansNoExtraServers() throws {
         let plan = try CaddyConfig.plan(sites: [site("a", port: 3000)], ports: ProxyPorts(), paths: paths)
-        #expect(try Set(servers(plan).keys) == ["warren"])
+        #expect(try Set(servers(plan).keys) == ["warren", "warren-http"])
         #expect(!plan.configJSON.contains("Host"))
     }
 
