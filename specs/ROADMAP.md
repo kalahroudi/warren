@@ -52,6 +52,7 @@ One row is one spec is one PR. Mockup: https://claude.ai/artifact/QdJZC1qARd8Sbc
 | 045 | App catalog: browse and start from ready-made apps (Next.js and other starters), as data | 3 Add site |
 | 046 | Laravel stack: queue, scheduler, Vite and Reverb beside the site | 4 Services |
 | 047 | Scratchpad: run PHP and TypeScript snippets, alone or inside a site | 4 Services |
+| 049 | Scratchpad completion: suggestions from language servers (phpactor, TypeScript) | 4 Services |
 | 048 | Laravel ecosystem services: S3 storage (Versity Gateway), Meilisearch, Typesense, MongoDB | 4 Services |
 
 ## Notes

@@ -30,8 +30,11 @@ final class ScratchpadModel: ObservableObject {
 
     @Published var pendingApproval: PendingApproval?
     @Published var message: String?
+    /// Installing or indexing for suggestions, or why they failed (spec 049).
+    @Published var completionStatus: String?
+    @Published var refreshingLaravel = false
 
-    private let paths: WarrenPaths
+    let paths: WarrenPaths
     private let store: ScratchStore
     private var runTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
@@ -42,10 +45,15 @@ final class ScratchpadModel: ObservableObject {
     private var languageChosenByHand = false
     private var loading = false
     private var loaded = false
+    let completer: ScratchCompleter
+    var idleTask: Task<Void, Never>?
+    /// Sites whose Laravel suggestions were read in this window session.
+    var laravelRead: Set<String> = []
 
     init(paths: WarrenPaths) {
         self.paths = paths
         store = ScratchStore(paths: paths)
+        completer = ScratchCompleter(paths: paths)
     }
 
     /// Loads the last context and its code, or the site's when one is given.
@@ -99,6 +107,8 @@ final class ScratchpadModel: ObservableObject {
         guard newContext != context else { return }
         saveNow()
         context = newContext
+        let completer = completer
+        Task { await completer.stopIdle(after: .infinity, keeping: newContext) }
         loadCode(fallback: newContext.siteID.flatMap { id in sites.first { $0.id == id } }.map(Self.language)
             ?? language)
         refreshSetup()
@@ -332,6 +342,9 @@ extension ScratchpadModel {
             message = "Not run: loading \(setup.siteName ?? "the site")'s code was not approved."
             return
         }
+        if setup.boot == .laravel, let siteID = setup.context.siteID, !laravelRead.contains(siteID) {
+            refreshLaravelSuggestions(setup)
+        }
         let lines = LineBuffer()
         let flusher = Task { [weak self] in
             // A cancelled sleep throws; stop then, or the last lines would be added after the final output.
@@ -397,10 +410,14 @@ extension ScratchpadModel {
         message = nil
     }
 
-    /// The window closed: keep the code, and stop a run that is still going.
+    /// The window closed: keep the code, and stop a run that is still going and the language servers.
     func closed() {
         saveNow()
         stop()
+        idleTask?.cancel()
+        idleTask = nil
+        let completer = completer
+        Task { await completer.stop() }
         if let pendingApproval {
             resolve(pendingApproval, approved: [], trust: false)
         }

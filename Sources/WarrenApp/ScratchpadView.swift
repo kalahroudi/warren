@@ -31,7 +31,9 @@ struct ScratchpadView: View {
             HSplitView {
                 CodeEditor(
                     text: $model.code, language: model.language, theme: theme, font: font, run: model.run,
-                    format: model.format
+                    format: model.format, complete: { [weak model] code, offset in
+                        await model?.suggestions(code: code, offset: offset)
+                    }, completeAsYouType: model.settings.completeAsYouType
                 )
                 .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel("Code")
@@ -114,6 +116,10 @@ struct ScratchpadView: View {
             Button("Save as…") {
                 name = ""
                 naming = true
+            }
+            if model.canRefreshLaravel {
+                Button("Refresh Laravel suggestions") { model.refreshLaravel() }
+                    .disabled(model.refreshingLaravel)
             }
             if !model.saved.isEmpty {
                 Divider()
@@ -268,6 +274,12 @@ struct ScratchpadView: View {
                 Text(result.runtime)
             }
             Spacer()
+            if let status = model.completionStatus {
+                Text(status)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(status)
+            }
         }
         .font(.system(size: 11.5))
         .foregroundStyle(.secondary)
@@ -302,6 +314,8 @@ struct EditorAppearanceView: View {
                 }
                 Toggle("Format before each run", isOn: $settings.formatOnRun)
                 Toggle("Recognise the language from the code", isOn: $settings.detectLanguage)
+                Toggle("Suggest completions as you type", isOn: $settings.completeAsYouType)
+                    .help("⌃Space shows suggestions either way")
             }
             .formStyle(.grouped)
             CodeEditor(
