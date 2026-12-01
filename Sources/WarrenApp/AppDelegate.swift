@@ -34,8 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         onChange: { [weak self] in self?.model.refresh() }
     )
 
+    private let agents = AgentsModel(
+        paths: .fromEnvironment(),
+        enabled: ProcessInfo.processInfo.environment["WARREN_DEMO"] != "1"
+    )
+
     private lazy var windows = WindowManager(
-        model: model, setup: setup, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, share: share
+        model: model, setup: setup, runtimes: runtimes, setupRun: setupRun, siteRun: siteRun, share: share,
+        agents: agents
     )
     private var item: NSStatusItem!
     private let popover = NSPopover()
@@ -71,6 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.animates = true
         popover.delegate = self
 
+        // An agent's request for approval brings up the approval panel, even when no window is open.
+        agents.onPending = { [weak self] in self?.windows.openApproval() }
+        agents.start()
+
         // A second launch hands over to this copy (see SingleInstance) and asks it to show a window.
         DistributedNotificationCenter.default().addObserver(
             forName: SingleInstance.showNotification, object: nil, queue: .main
@@ -80,7 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            // WARREN_OPEN=main|services|add|setup|scratchpad|popover opens that window at launch, for demos and tests.
+            // WARREN_OPEN=main|services|agents|add|setup|scratchpad|popover opens that window at launch, for demos and
+            // tests.
             if let target = ProcessInfo.processInfo.environment["WARREN_OPEN"] {
                 self?.open(target)
             } else {
@@ -97,6 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         case "add": windows.openAddSite()
         case "setup": windows.openSetup()
         case "scratchpad": windows.openScratchpad()
+        case "agents":
+            model.section = .agents
+            windows.openMain()
         case "popover": togglePopover()
         default: windows.openMain()
         }

@@ -13,7 +13,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private let setupRun: SetupRunModel
     private let siteRun: SiteRunModel
     private let share: ShareModel
+    private let agents: AgentsModel
     private var mainWindow: NSWindow?
+    private var approvalWindow: NSWindow?
     private var setupWindow: NSWindow?
     private var addSiteWindow: NSWindow?
     private var scratchpadWindow: NSWindow?
@@ -21,8 +23,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     init(
         model: AppModel, setup: SetupModel, runtimes: RuntimesModel, setupRun: SetupRunModel, siteRun: SiteRunModel,
-        share: ShareModel
+        share: ShareModel, agents: AgentsModel
     ) {
+        self.agents = agents
         self.model = model
         self.setup = setup
         self.runtimes = runtimes
@@ -46,6 +49,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
                 setupRun: setupRun,
                 siteRun: siteRun,
                 share: share,
+                agents: agents,
                 addSite: { [weak self] in self?.openAddSite() },
                 openScratchpad: { [weak self] siteID in self?.openScratchpad(siteID: siteID) }
             ))
@@ -76,6 +80,30 @@ final class WindowManager: NSObject, NSWindowDelegate {
             setupWindow = window
         }
         show(setupWindow)
+    }
+
+    /// The panel for agents' approval requests. It floats above other apps, since the user is usually looking at the
+    /// agent when it asks, but it never takes keyboard focus: a key pressed in another app must not answer it.
+    func openApproval() {
+        if approvalWindow == nil {
+            let window = NSPanel(
+                contentRect: NSRect(x: 0, y: 0, width: 520, height: 300),
+                styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "An agent asks"
+            window.level = .floating
+            window.hidesOnDeactivate = false
+            window.becomesKeyOnlyIfNeeded = true
+            let panel = AgentApprovalPanel(agents: agents) { [weak self] in self?.approvalWindow?.close() }
+            window.contentViewController = NSHostingController(rootView: panel)
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            approvalWindow = window
+        }
+        approvalWindow?.orderFrontRegardless()
     }
 
     /// One Scratchpad window. Opening it from a site's page switches it to that site.
@@ -166,7 +194,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            let open = [mainWindow, setupWindow, addSiteWindow, scratchpadWindow].contains { $0?.isVisible == true }
+            let open = [mainWindow, setupWindow, addSiteWindow, scratchpadWindow, approvalWindow]
+                .contains { $0?.isVisible == true }
             if !open {
                 NSApp.setActivationPolicy(.accessory)
             }

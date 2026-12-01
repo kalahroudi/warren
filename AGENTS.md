@@ -25,7 +25,7 @@ Light idle footprint, native-first (containers optional), no manual steps on upd
 
 ## Using Warren from an agent
 
-The MCP server is planned (specs 020 to 022) and is **not built yet**. Planned tools include listing sites, start/stop, logs, adding services, installing runtimes, enabling sharing, and storage reports, with write actions gated by user approval. Do not assume any of it exists. Check `specs/ROADMAP.md` and the code before relying on it.
+Warren has an MCP server (specs 020 to 022, see [`docs/agents.md`](docs/agents.md)): `warren mcp` over stdio, set up from the app's Agents page or `warren mcp setup <client>`. Reads are open; writes follow the user's per-group policy and ask in the app first where set. Storage (033) and database (042) tools do not exist yet.
 
 ## Common commands
 
@@ -51,8 +51,9 @@ just warren share stop <id>
 just warren service list                 # PostgreSQL, MySQL, Redis, Mailpit; see docs/services.md
 just warren site processes <id>          # queue, scheduler, Vite, Reverb; see docs/laravel.md
 just warren scratch run --lang php -     # run a snippet; --site <id> runs it inside a site; see docs/scratchpad.md
+just warren mcp clients                  # agent apps and the MCP server; see docs/agents.md
 ```
 
-The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|services|add|setup|scratchpad|popover` opens a window (or the popover) at launch.
+The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|services|agents|add|setup|scratchpad|popover` opens a window (or the popover) at launch.
 
 `just check` is the single gate and needs a matching Xcode toolchain (accept the Xcode license first: `sudo xcodebuild -license accept`). `just dev` builds with SwiftPM and launches the app.

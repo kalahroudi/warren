@@ -36,7 +36,7 @@ just check                        # format, lint, license headers, build, tests
 - **Source of truth:** [`specs/`](specs). One spec is one pull request. Start at [`specs/ROADMAP.md`](specs/ROADMAP.md) and [`specs/000-process.md`](specs/000-process.md).
 - **Do not invent behavior.** If a spec does not cover it, propose a spec change first.
 - **Every commit needs a DCO sign-off** (`git commit -s`), and every Swift or shell file needs an SPDX header.
-- **Using Warren as an agent** (MCP server, specs 020 to 022) is planned, not built. When it ships, setup will be `claude mcp add warren -- warren mcp`. Do not rely on it yet.
+- **Using Warren from an agent:** open **Agents** in the app and click **Set up** next to Claude Code, Claude Desktop, Cursor, VS Code or Codex, or run `warren mcp setup <client>`. Reads are open; changes follow your policy and ask in the app first. See [docs/agents.md](docs/agents.md).
 
 ## Install
 

@@ -15,7 +15,7 @@ Warren should be built from stable, existing parts. This list is a starting poin
 | Database and service binaries | Upstream release binaries, Homebrew bottles, Postgres.app-style builds, embedded-postgres binaries | theseus-rs PostgreSQL builds, Oracle's MySQL archive, Mailpit's releases, Valkey built by our workflow; all SHA-256 pinned (decided in 016, 017) | 016 to 018 |
 | Compose files from imported repos | `docker compose config` (normalizes and validates), the Compose specification | Shell out to Compose, do not parse YAML ourselves | 019 |
 | Containers | Docker, OrbStack, Podman, Apple's `container` | Drive whichever is installed through its CLI | 019 |
-| MCP server | Official Swift MCP SDK | The SDK | 020 |
+| MCP server | Official Swift MCP SDK | The SDK, 0.12.1 pinned, stdio only (decided in 020); client setup through `claude mcp add` and `codex mcp add`, JSON files for the rest (decided in 022) | 020 to 022 |
 | Updates | Sparkle | Sparkle (decided in 003) | 003 |
 | Tailscale sharing | The `tailscale` CLI and LocalAPI (`serve`, `funnel`) | The user's own Tailscale client | 024 |
 | Cloudflare sharing | `cloudflared`, quick tunnels, the Cloudflare Tunnel, DNS and Access APIs | cloudflared pinned by SHA-256, quick tunnels without an account, a remotely managed tunnel plus DNS and Access through the API with a Keychain-held token (decided in 026) | 026 |
