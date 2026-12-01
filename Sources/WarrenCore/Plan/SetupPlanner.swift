@@ -19,10 +19,12 @@ public struct SetupPlanner: Sendable {
         let detection = FrameworkDetector.detect(site: site)
         let envInfo = readEnv(in: directory)
         // The project's own .env says what it uses once it exists, over what the example says.
+        let connections = ServiceHints.connectionDrivers(in: directory)
         let services: [ServiceNeed] = switch (envInfo.example, envInfo.current) {
-        case let (example?, current?): ServiceHints.needs(in: example.file.overlaid(by: current), file: ".env")
-        case let (nil, current?): ServiceHints.needs(in: current, file: ".env")
-        case let (example?, nil): ServiceHints.needs(in: example.file, file: example.name)
+        case let (example?, current?):
+            ServiceHints.needs(in: example.file.overlaid(by: current), file: ".env", connections: connections)
+        case let (nil, current?): ServiceHints.needs(in: current, file: ".env", connections: connections)
+        case let (example?, nil): ServiceHints.needs(in: example.file, file: example.name, connections: connections)
         case (nil, nil): []
         }
 
