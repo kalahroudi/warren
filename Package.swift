@@ -14,12 +14,21 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/dduan/TOMLDecoder.git", from: "0.4.5"),
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1"),
     ],
     targets: [
         .target(name: "WarrenCore", dependencies: [.product(name: "TOMLDecoder", package: "TOMLDecoder")]),
         .executableTarget(name: "WarrenApp", dependencies: ["WarrenCore"]),
         .executableTarget(name: "WarrenDaemon", dependencies: ["WarrenCore"]),
-        .executableTarget(name: "WarrenCLI", dependencies: ["WarrenCore"]),
+        .target(name: "WarrenMCP", dependencies: [
+            "WarrenCore",
+            .product(name: "MCP", package: "swift-sdk"),
+        ]),
+        .executableTarget(name: "WarrenCLI", dependencies: ["WarrenCore", "WarrenMCP"]),
         .testTarget(name: "WarrenCoreTests", dependencies: ["WarrenCore"]),
+        .testTarget(
+            name: "WarrenMCPTests",
+            dependencies: ["WarrenMCP", "WarrenCore", .product(name: "MCP", package: "swift-sdk")]
+        ),
     ]
 )

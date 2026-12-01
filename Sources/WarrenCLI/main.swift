@@ -27,6 +27,7 @@ usage: warren <command>
   share <command>              share a site on the internet through Cloudflare (see: warren share)
   service <command>            PostgreSQL, MySQL, Redis and Mailpit (see: warren service)
   setup status                 which setup steps are done
+  mcp [command]                MCP server for agents, its clients and approvals (see: warren mcp help)
   scratch run [--site <id>] [file]  run a PHP, TypeScript or JavaScript snippet (see: warren scratch)
   --version                    print the version
 
@@ -256,6 +257,14 @@ case "scratch":
 case "setup":
     do {
         try runSetup(Array(arguments.dropFirst()), paths: .fromEnvironment())
+    } catch {
+        fail(error.localizedDescription)
+    }
+case "mcp" where ["help", "--help", "-h"].contains(arguments.dropFirst().first ?? ""):
+    print(mcpUsage)
+case "mcp":
+    do {
+        try await runMCP(Array(arguments.dropFirst()), paths: .fromEnvironment())
     } catch {
         fail(error.localizedDescription)
     }

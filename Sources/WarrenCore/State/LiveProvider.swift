@@ -3,7 +3,8 @@
 import Foundation
 
 /// Real sites from the registry and the real state of the proxy and DNS server.
-/// Services, agents and storage do not exist yet, so they keep demo data and are flagged as previews.
+/// Storage does not exist yet, so it keeps demo data and is flagged as a preview. The Agents page reads its own
+/// state (`AgentsModel` in the app).
 @MainActor
 public final class LiveProvider: StateProvider {
     private let paths: WarrenPaths
@@ -45,7 +46,7 @@ public final class LiveProvider: StateProvider {
             canPause: paused || network.proxy.isInstalled || network.dns.isInstalled
         )
         snapshot.isLive = true
-        snapshot.previewSections = ["Agents", "Storage"]
+        snapshot.previewSections = ["Storage"]
         return snapshot
     }
 

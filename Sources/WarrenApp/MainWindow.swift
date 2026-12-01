@@ -8,6 +8,7 @@ struct MainWindowView: View {
     @ObservedObject var setupRun: SetupRunModel
     @ObservedObject var siteRun: SiteRunModel
     @ObservedObject var share: ShareModel
+    @ObservedObject var agents: AgentsModel
     let addSite: () -> Void
     let openScratchpad: (String?) -> Void
 
@@ -75,7 +76,7 @@ struct MainWindowView: View {
             )
         case .services: ServicesView(model: model)
         case .runtimes: RuntimesView(model: model, runtimes: runtimes)
-        case .agents: AgentsView(model: model)
+        case .agents: AgentsView(model: model, agents: agents)
         case .storage: StorageView(model: model)
         }
     }
