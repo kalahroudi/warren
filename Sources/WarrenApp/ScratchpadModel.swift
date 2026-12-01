@@ -33,6 +33,16 @@ final class ScratchpadModel: ObservableObject {
     /// Installing or indexing for suggestions, or why they failed (spec 049).
     @Published var completionStatus: String?
     @Published var refreshingLaravel = false
+    /// The assistant (spec 050).
+    @Published var assistant: AssistantSettings = .standard
+    @Published var assistantStatus: String?
+    @Published var availableModels: [String] = []
+    @Published var writing: WritingRequest?
+    @Published var explanation: ErrorExplanation?
+    var editorSelection = NSRange(location: 0, length: 0)
+    var cachedKey: (endpoint: String, key: String?)?
+    var writingTask: Task<Void, Never>?
+    var explainTask: Task<Void, Never>?
 
     let paths: WarrenPaths
     private let store: ScratchStore
@@ -62,6 +72,7 @@ final class ScratchpadModel: ObservableObject {
         saved = store.saved()
         if !loaded {
             settings = store.editorSettings()
+            assistant = store.assistantSettings()
             let selection = store.selection()
             language = selection.language
             context = sites.contains { $0.id == selection.scratchContext.siteID } ? selection
@@ -313,6 +324,7 @@ extension ScratchpadModel {
         output = []
         result = nil
         message = nil
+        dismissExplanation()
         let paths = paths
         let (code, language, context) = (code, language, context)
         runTask = Task { [weak self] in
@@ -418,6 +430,8 @@ extension ScratchpadModel {
         idleTask = nil
         let completer = completer
         Task { await completer.stop() }
+        cancelWriting()
+        dismissExplanation()
         if let pendingApproval {
             resolve(pendingApproval, approved: [], trust: false)
         }
