@@ -15,7 +15,7 @@ env:
   SPC_VERSION: "2.8.5"
   EXTENSIONS: >-
     apcu,bcmath,bz2,calendar,ctype,curl,dom,exif,fileinfo,filter,ftp,gd,gmp,iconv,intl,mbregex,mbstring,mysqli,
-    mysqlnd,opcache,openssl,pcntl,pdo,pdo_mysql,pdo_pgsql,pdo_sqlite,pgsql,phar,posix,readline,redis,session,
+    mongodb,mysqlnd,opcache,openssl,pcntl,pdo,pdo_mysql,pdo_pgsql,pdo_sqlite,pgsql,phar,posix,readline,redis,session,
     simplexml,soap,sockets,sodium,sqlite3,tokenizer,xml,xmlreader,xmlwriter,xsl,zip,zlib
 
 jobs:
@@ -83,6 +83,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="php-${{ steps.package.outputs.version }}"
+          # A published archive is pinned by SHA-256 in released apps; replacing it would break their installs.
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "${{ steps.package.outputs.name }}"; then
+            echo "${{ steps.package.outputs.name }} is already published. Wait for a new PHP patch instead of replacing it."
+            exit 1
+          fi
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --title "PHP ${{ steps.package.outputs.version }}" \
             --notes "Static PHP ${{ steps.package.outputs.version }} (cli and fpm) built with static-php-cli ${SPC_VERSION} for Warren. See specs/008-php-runtime.md."
           gh release upload "$tag" "${{ steps.package.outputs.name }}" --clobber

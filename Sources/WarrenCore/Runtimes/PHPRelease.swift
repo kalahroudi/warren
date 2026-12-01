@@ -51,24 +51,24 @@ public extension PHPRelease {
     /// The PHP lines Warren offers, newest patch of each minor. PHP 8.1 no longer receives security fixes.
     static let offered: [PHPRelease] = [
         .pinned(
-            "8.2.34",
-            arm64: "0dea9a5afebb7747fff7f6076c720dbee21e161210cd3c9af05353157191cead",
-            intel: "086618d7ace4444ce79699d721410325e2b8b09de8452b21f24fa4edbacea350"
+            "8.2.36",
+            arm64: "f156583c040a457682ae3971b3bded6c68e0f08219f9c246e0a5bd8ba2e887cf",
+            intel: "829f0a6272cf778d6e001b7d7455ee94a98cd67e86b3ff94b11bd3a8c3505e5b"
         ),
         .pinned(
-            "8.3.35",
-            arm64: "dbd69aaf5c73aa2ed5c2c10e30a94f82575f2a37d3c2b78c2cc3c5cad3177e0d",
-            intel: "cd32de5b0d6c3e0c906ae719f27d7fb32e9acadd7955bbadb2662037ed2a3533"
+            "8.3.37",
+            arm64: "bc9c2839b5d28ab24167e4758c2ef525458ce9307228363b40a24c41331215ae",
+            intel: "0ae297f5af2b7e950db2e87033caf369a87b49fe10555f6feb799a316f01185b"
         ),
         .pinned(
-            "8.4.26",
-            arm64: "8ec44e3b8e2b72b17e4c1310932a053e13d3e7ecfe50ac80b9f219fafea24703",
-            intel: "7994aacc35f133cf55b08c0a00085d3e4b84bf48424d62adfc69824384ba1832"
+            "8.4.28",
+            arm64: "6c0b14e5bf3ab4744233877e166bd0247aa67fcade9b16d318d7c185a96f5332",
+            intel: "9bc72a7d9de33c163e29ed655d0407341eb0ead286023cf2fb7ba83c8518d734"
         ),
         .pinned(
-            "8.5.11",
-            arm64: "fab6ca5e1a7f5de111372863a740696f61b9874cac55efe778db56b9405a2371",
-            intel: "dfbad901dbe6aae6fab96b190ca3481e8e83f3436fed1a44ca157e04350dd1fa"
+            "8.5.13",
+            arm64: "53c9ca93760b744e3779881a730b35311f552985fa716b9dd117cb208a07310c",
+            intel: "be3f5bdaed28b02e15840f0bd4e2d426d8d6f41cfaa819752941411aede94b9e"
         ),
     ]
 }
