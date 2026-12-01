@@ -58,7 +58,9 @@ Facts found that shape the design:
 
 **Running a site.** `RuntimeManager.environment(for:)` (007) gains PHP: `PATH` gets the version's `bin` and Composer's wrapper folder first; `PHPRC` and `PHP_INI_SCAN_DIR` point at `config/php/<minor>/`; `COMPOSER_HOME` and `COMPOSER_CACHE_DIR` point under `cache/packages` and `config/composer`, so nothing is written to `~/.composer`. `composer` on that `PATH` is a two-line wrapper script that runs `php composer.phar`.
 
-**ini.** Warren writes a default `php.ini` on first use per minor (sensible development values: `memory_limit=512M`, `display_errors=On`, `error_reporting=E_ALL`, `date.timezone` from the system, `opcache` settings where the build has it) and never overwrites it, so a user edit survives updates. A `conf.d` folder next to it is scanned for additions (the hook for later per-site settings and Xdebug).
+**ini.** Warren writes a default `php.ini` on first use per minor (sensible development values: `memory_limit=512M`, `display_errors=On`, `error_reporting=E_ALL`, `date.timezone` from the system, `opcache` settings where the build has it, `short_open_tag=Off`) and never overwrites it, so a user edit survives updates. A `conf.d` folder next to it is scanned for additions (the hook for later per-site settings and Xdebug).
+
+*Short open tags.* The static builds compile in PHP's default `short_open_tag = On`, so a template whose first line is `<?xml version="1.0"?>` (a Laravel Blade SAML metadata view, an RSS feed) fails with `syntax error, unexpected identifier "version"`. Warren's defaults turn it off, as `php.ini-development` and `php.ini-production` do. Because `php.ini` is written once, a minor set up by an older Warren gets newer defaults from a Warren-owned `conf.d/00-warren-defaults.ini` holding only the defaults its `php.ini` does not set (commented lines do not count). Warren refreshes that file when PHP is installed and whenever it builds a site's PHP environment (site start, setup, Composer, the scratchpad); it is rewritten only when its text changes and removed when `php.ini` sets everything. The `00-` prefix loads it before the user's own `conf.d` files, so theirs win. No other file is written or changed.
 
 **Removal.** Deleting the version's folder. A version used by a registered site needs confirmation that names those sites. Composer stays until the last PHP is removed.
 
@@ -78,17 +80,18 @@ Checked means verified. How is in each line.
 - [x] 8. `composer install` succeeds with Warren's PHP and writes its cache under `cache/packages` (`PHPIntegrationTests`, installing `psr/log`). The fixture has no lockfile, so Composer resolved it fresh.
 - [x] 9. A user-edited `php.ini` is not overwritten by a later install (`PHPTests.aUserEditedIniSurvivesAnotherInstall`).
 - [x] 10. The extension set covers `pdo_sqlite`, `pdo_mysql`, `pdo_pgsql`, `mysqli`, `intl`, `opcache`, `sodium`, `mbstring` and `gd`, checked with `php -m` in `PHPIntegrationTests`. The workflow also fails a build that lacks any extension in its list.
+- [x] 11. Warren's PHP has `short_open_tag` off: a new `php.ini` sets it (`PHPTests.aNewIniTurnsShortOpenTagsOff`); a `php.ini` from an older Warren gets it from `conf.d/00-warren-defaults.ini` without touching the user's `php.ini` or their own `conf.d` files, the file is not rewritten when unchanged, and it goes away once `php.ini` sets the value (`PHPTests.anOlderIniGetsShortOpenTagsOffFromConfD`). On a fresh install of the real PHP 8.5.11, `ini_get('short_open_tag')` is off and `php -l` accepts a file starting with `<?xml` (`PHPIntegrationTests`); the same file fails to parse with that build's compiled defaults (`php -n`).
 - [x] 11. `just check` passes (150 tests). `WARREN_DEMO=1` was not run again for this spec.
 
 ## Test plan
 
-- **Unit**: release table shape and hashes present for both architectures; `composer.json` and `.php-version` resolution; range matching for Composer forms; environment building; ini creation without overwrite; install failure paths with a fake downloader.
-- **Integration, real downloads** (`WARREN_INTEGRATION=1`, off in CI because of the size): install the newest PHP, run `php -m`, `php-fpm -t` against Warren's ini, run Composer on a fixture project, fake `HOME` stays empty.
+- **Unit**: release table shape and hashes present for both architectures; `composer.json` and `.php-version` resolution; range matching for Composer forms; environment building; ini creation without overwrite; Warren defaults (`short_open_tag`) in a new `php.ini` and in `conf.d` for an older one; install failure paths with a fake downloader.
+- **Integration, real downloads** (`WARREN_INTEGRATION=1`, off in CI because of the size): install the newest PHP, run `php -m`, `php-fpm -t` against Warren's ini, run Composer on a fixture project, fake `HOME` stays empty, `short_open_tag` is off and a file starting with `<?xml` parses.
 - **Manual in the running app** (6, 7): install from the Sites card and from the Runtimes menu, cancel, remove an in-use version, relaunch.
 
 ## Rollout
 
-New state under `data/php`, `data/composer`, `config/php`, `config/composer`. The offered table pins PHP 8.2.34, 8.3.35, 8.4.26 and 8.5.11; moving to a newer patch means running the `PHP build` workflow and updating the table in a reviewed change. Nothing migrates, nothing needs steps on update. Deleting `~/.warren` removes everything.
+New state under `data/php`, `data/composer`, `config/php`, `config/composer`. The offered table pins PHP 8.2.34, 8.3.35, 8.4.26 and 8.5.11; moving to a newer patch means running the `PHP build` workflow and updating the table in a reviewed change. Nothing migrates, nothing needs steps on update: a `php.ini` from before `short_open_tag = Off` gets it from `conf.d/00-warren-defaults.ini` the next time PHP is installed or a site runs, and a user's own `conf.d/short-open-tag.ini` with the same value keeps working. Deleting `~/.warren` removes everything.
 
 ## Open questions
 

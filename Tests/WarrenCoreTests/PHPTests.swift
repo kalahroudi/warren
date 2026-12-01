@@ -216,6 +216,52 @@ struct PHPTests {
         #expect(try String(contentsOf: ini, encoding: .utf8) == "memory_limit = 1G\n")
     }
 
+    @Test func aNewIniTurnsShortOpenTagsOff() async throws {
+        let (release, archive) = try fakeBuild()
+        let php = tool(release, archive: archive)
+        try await php.install(version: "8.3")
+        let config = php.configDirectory(forMinor: "8.3")
+        let ini = try String(contentsOf: config.appendingPathComponent("php.ini"), encoding: .utf8)
+        #expect(ini.contains("\nshort_open_tag = Off\n"))
+        #expect(ini.contains("memory_limit = 512M"))
+        // The new php.ini sets it, so no Warren file is needed in conf.d.
+        let defaults = config.appendingPathComponent("conf.d/\(PHPTool.defaultsFileName)")
+        #expect(!FileManager.default.fileExists(atPath: defaults.path))
+    }
+
+    @Test func anOlderIniGetsShortOpenTagsOffFromConfD() async throws {
+        let (release, archive) = try fakeBuild()
+        let php = tool(release, archive: archive)
+        let config = php.configDirectory(forMinor: "8.3")
+        let ini = config.appendingPathComponent("php.ini")
+        let userFile = config.appendingPathComponent("conf.d/short-open-tag.ini")
+        try FileManager.default.createDirectory(
+            at: userFile.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        let older = "memory_limit = 512M\n; short_open_tag = On\n"
+        try older.write(to: ini, atomically: true, encoding: .utf8)
+        try "short_open_tag = Off\n".write(to: userFile, atomically: true, encoding: .utf8)
+
+        try await php.install(version: "8.3")
+        let defaults = config.appendingPathComponent("conf.d/\(PHPTool.defaultsFileName)")
+        let written = try String(contentsOf: defaults, encoding: .utf8)
+        #expect(written.contains("\nshort_open_tag = Off\n"))
+        // Neither the user's php.ini nor their own conf.d file is touched.
+        #expect(try String(contentsOf: ini, encoding: .utf8) == older)
+        #expect(try String(contentsOf: userFile, encoding: .utf8) == "short_open_tag = Off\n")
+
+        // Asking for a site's environment again changes nothing.
+        let modified = try FileManager.default.attributesOfItem(atPath: defaults.path)[.modificationDate] as? Date
+        _ = try php.environment(for: #require(php.installed().first))
+        let after = try FileManager.default.attributesOfItem(atPath: defaults.path)[.modificationDate] as? Date
+        #expect(modified == after)
+
+        // Once the user sets it in php.ini, Warren's file goes away and theirs wins.
+        try (older + "short_open_tag = On\n").write(to: ini, atomically: true, encoding: .utf8)
+        _ = try php.environment(for: #require(php.installed().first))
+        #expect(!FileManager.default.fileExists(atPath: defaults.path))
+    }
+
     @Test func removingTheLastPHPRemovesComposerToo() async throws {
         let (release, archive) = try fakeBuild()
         let php = tool(release, archive: archive)

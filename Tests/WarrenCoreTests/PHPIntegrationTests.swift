@@ -58,6 +58,20 @@ struct PHPIntegrationTests {
             #expect(modules.contains(name), "missing \(name)")
         }
 
+        // Warren's ini turns short open tags off, so a template starting with `<?xml` is not read as PHP.
+        let shortTags = try Shell.run(
+            runtime.path.appendingPathComponent("bin/php").path,
+            ["-r", "var_export(ini_get('short_open_tag'));"],
+            environment: environment
+        )
+        #expect(shortTags.output.trimmingCharacters(in: .whitespacesAndNewlines) == "''", "\(shortTags.output)")
+        let xml = root.appendingPathComponent("metadata.php")
+        try "<?xml version=\"1.0\"?>\n<root/>\n".write(to: xml, atomically: true, encoding: .utf8)
+        let lint = try Shell.run(
+            runtime.path.appendingPathComponent("bin/php").path, ["-l", xml.path], environment: environment
+        )
+        #expect(lint.status == 0, "\(lint.output)")
+
         // php-fpm accepts a configuration and reads Warren's ini.
         let fpmConfig = root.appendingPathComponent("fpm.conf")
         try """
