@@ -52,6 +52,7 @@ warren runtime install python@3.13  # Python, with uv beside it
 | PHP and `php-fpm` | `data/php/<version>` |
 | Composer | `data/composer` (state in `config/composer`) |
 | `php.ini` per PHP minor | `config/php/<minor>`, written once and never overwritten; extra settings go in `conf.d` |
+| Warren's PHP defaults | `config/php/<minor>/conf.d/00-warren-defaults.ini`, only when `php.ini` does not set them |
 | Downloads and version lists | `cache/mise` |
 | npm, pnpm, Yarn, Bun, Composer, uv and pip packages | `cache/packages` |
 
@@ -60,6 +61,12 @@ Everything under `cache` can be deleted at any time.
 ## Safety
 
 A project's own `mise.toml` is never run. Warren turns off mise's environment, template and script features (`MISE_NO_ENV`), because with mise's defaults a repo's `mise.toml` can run commands the moment mise reads it.
+
+## php.ini
+
+Each PHP minor gets its own `config/php/<minor>/php.ini`, written once with development values (`memory_limit = 512M`, `display_errors = On`, `error_reporting = E_ALL`, the system time zone, opcache revalidating on every request) and `short_open_tag = Off`, so a template that starts with `<?xml` (a SAML metadata view, an RSS feed) is not read as PHP code. Warren never overwrites `php.ini`; edit it, or add files to `conf.d` next to it, which load after it in name order.
+
+A `php.ini` written by an older Warren lacks newer defaults such as `short_open_tag`. For those, Warren keeps `conf.d/00-warren-defaults.ini` holding only the defaults your `php.ini` does not set, refreshed when PHP is installed and before a site or snippet runs. Set a value in `php.ini` and Warren removes it from that file; your own `conf.d` files sort after it and win too.
 
 ## PHP extensions
 

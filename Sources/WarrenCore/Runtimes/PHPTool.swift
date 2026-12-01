@@ -164,6 +164,33 @@ public struct PHPTool: Sendable {
         try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wrapper.path)
     }
 
+    /// Settings every minor gets, whether or not its `php.ini` predates them. New `php.ini` files carry them;
+    /// an older one that lacks a setting gets it from `conf.d/` (see `writeWarrenDefaults`).
+    static let warrenDefaults: [(key: String, value: String)] = [
+        // `<?xml` at the start of a template is otherwise read as PHP code (spec 008).
+        ("short_open_tag", "Off"),
+    ]
+
+    /// The Warren-owned file in `conf.d/`. The `00-` prefix sorts it before a user's own files, which win.
+    static let defaultsFileName = "00-warren-defaults.ini"
+
+    /// The text of a new `php.ini` for a minor.
+    static func defaultIni(timeZone: String) -> String {
+        let defaults = warrenDefaults.map { "\($0.key) = \($0.value)" }.joined(separator: "\n")
+        return """
+        ; Written once by Warren and never overwritten. Put extra settings in conf.d/ or edit this file.
+        memory_limit = 512M
+        display_errors = On
+        error_reporting = E_ALL
+        date.timezone = \(timeZone)
+        opcache.enable_cli = 0
+        opcache.validate_timestamps = 1
+        opcache.revalidate_freq = 0
+        \(defaults)
+
+        """
+    }
+
     /// A development-friendly `php.ini` for a minor, written once. A user's edits are never overwritten.
     func writeDefaultConfig(minor: String) throws {
         let directory = configDirectory(forMinor: minor)
@@ -173,19 +200,46 @@ public struct PHPTool: Sendable {
             withIntermediateDirectories: true
         )
         let ini = directory.appendingPathComponent("php.ini")
-        guard !fileManager.fileExists(atPath: ini.path) else { return }
-        let text = """
-        ; Written once by Warren and never overwritten. Put extra settings in conf.d/ or edit this file.
-        memory_limit = 512M
-        display_errors = On
-        error_reporting = E_ALL
-        date.timezone = \(TimeZone.current.identifier)
-        opcache.enable_cli = 0
-        opcache.validate_timestamps = 1
-        opcache.revalidate_freq = 0
+        if !fileManager.fileExists(atPath: ini.path) {
+            try Data(Self.defaultIni(timeZone: TimeZone.current.identifier).utf8).write(to: ini, options: .atomic)
+        }
+        try writeWarrenDefaults(minor: minor)
+    }
 
-        """
-        try Data(text.utf8).write(to: ini, options: .atomic)
+    /// Keeps `conf.d/00-warren-defaults.ini` holding exactly the Warren defaults this minor's `php.ini` does not
+    /// set, and removes the file when there are none. Only that file is written; it is rewritten only when its
+    /// text changes, so calling this before every run is cheap.
+    func writeWarrenDefaults(minor: String) throws {
+        let directory = configDirectory(forMinor: minor)
+        let fileManager = FileManager.default
+        let ini = directory.appendingPathComponent("php.ini")
+        guard fileManager.fileExists(atPath: ini.path) else { return }
+        let file = directory.appendingPathComponent("conf.d/\(Self.defaultsFileName)")
+        let missing = Self.missingDefaults(in: (try? String(contentsOf: ini, encoding: .utf8)) ?? "")
+        guard !missing.isEmpty else {
+            if fileManager.fileExists(atPath: file.path) {
+                try fileManager.removeItem(at: file)
+            }
+            return
+        }
+        let text = "; Written by Warren and kept up to date: settings your php.ini does not set.\n"
+            + "; Set them in php.ini or in a later conf.d file to change them.\n"
+            + missing.map { "\($0.key) = \($0.value)\n" }.joined()
+        if (try? String(contentsOf: file, encoding: .utf8)) == text {
+            return
+        }
+        try fileManager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: file, options: .atomic)
+    }
+
+    /// The Warren defaults that `ini` does not set on a line of its own (commented lines do not count).
+    static func missingDefaults(in ini: String) -> [(key: String, value: String)] {
+        let keys = Set(ini.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.hasPrefix(";"), let equals = trimmed.firstIndex(of: "=") else { return nil }
+            return trimmed[..<equals].trimmingCharacters(in: .whitespaces).lowercased()
+        })
+        return warrenDefaults.filter { !keys.contains($0.key) }
     }
 
     public func uninstall(_ runtime: InstalledRuntime) throws {
@@ -202,6 +256,8 @@ public struct PHPTool: Sendable {
     public func environment(for runtime: InstalledRuntime) -> [String: String] {
         let minor = runtime.version.split(separator: ".").prefix(2).joined(separator: ".")
         let config = configDirectory(forMinor: minor)
+        // A php.ini written by an older Warren lacks newer defaults; bring them in before anything runs.
+        try? writeWarrenDefaults(minor: minor)
         return [
             "PHPRC": config.path,
             "PHP_INI_SCAN_DIR": config.appendingPathComponent("conf.d").path,
