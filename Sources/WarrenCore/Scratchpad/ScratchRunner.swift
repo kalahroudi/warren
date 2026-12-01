@@ -48,6 +48,16 @@ public struct ScratchResult: Codable, Equatable, Sendable {
     public var stopped: Bool
     /// "PHP 8.5.11".
     public var runtime: String
+    /// Each top-level line's value, in the order the lines ran (spec 051).
+    public var lines: [ScratchLineValue] = []
+    /// The last value as a tree, for the table and tree views.
+    public var structured: ScratchValueNode?
+    /// The database queries the snippet made (Laravel).
+    public var queries: [ScratchQuery] = []
+    /// What the snippet logged (Laravel).
+    public var logs: [ScratchLog] = []
+    /// The last value rendered as HTML, when it is a mail, a view, a response or an HTML string.
+    public var html: String?
 
     public var succeeded: Bool {
         error == nil && !timedOut && !stopped && exitCode == 0
@@ -72,7 +82,7 @@ public struct ScratchRunner: Sendable {
         _ code: String, setup: ScratchSetup, timeout: TimeInterval = 30,
         onLine: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> ScratchResult {
-        let prepared = SnippetSource.prepare(code, language: setup.language)
+        let prepared = SnippetSource.prepare(code, language: setup.language, lineValues: true)
         let first = try await attempt(prepared.code, prepared: prepared, setup: setup, timeout: timeout, onLine: onLine)
         // The rewrite of the last statement did not parse: run the code as written (nothing ran yet).
         if setup.language != .php, prepared.code != prepared.original, first.isSyntaxErrorWithoutResult {
@@ -108,6 +118,11 @@ public struct ScratchRunner: Sendable {
             exitCode: outcome.status ?? -1, timedOut: outcome.timedOut, stopped: outcome.stopped,
             runtime: setup.label
         )
+        result.lines = report?.lines ?? []
+        result.structured = report?.structured
+        result.queries = report?.queries ?? []
+        result.logs = report?.logs ?? []
+        result.html = report?.html
         if case let .failedToStart(message) = outcome.problem {
             result.error = ScratchError(type: "Error", message: message, line: nil)
         }
@@ -302,6 +317,11 @@ private struct RunFiles {
         let error: ScratchError?
         let durationMs: Double
         let memoryBytes: Int64?
+        let lines: [ScratchLineValue]?
+        let structured: ScratchValueNode?
+        let queries: [ScratchQuery]?
+        let logs: [ScratchLog]?
+        let html: String?
     }
 
     func readReport() -> Report? {

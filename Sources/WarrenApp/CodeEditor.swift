@@ -21,6 +21,8 @@ struct CodeEditor: NSViewRepresentable {
     var suggest: InlineSuggestionController.Provider?
     /// Hears the selection, for writing code from a description (spec 050).
     var onSelection: ((NSRange) -> Void)?
+    /// Values to show at the end of lines (spec 051).
+    var lineValues: [ScratchLineValue] = []
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -72,6 +74,9 @@ struct CodeEditor: NSViewRepresentable {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? CodeTextView else { return }
         context.coordinator.configureCompletion()
+        if view.lineValues != lineValues {
+            view.lineValues = lineValues
+        }
         if view.string != text {
             context.coordinator.completion.cancel()
             context.coordinator.inline.dismiss()
@@ -169,6 +174,10 @@ final class CodeTextView: NSTextView {
     }
 
     var ghostStyle: GhostStyle?
+    /// Each top-level line's value from the last run, drawn after the line (spec 051).
+    var lineValues: [ScratchLineValue] = [] {
+        didSet { needsDisplay = true }
+    }
 
     override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -198,7 +207,52 @@ final class CodeTextView: NSTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawLineValues()
         drawGhost()
+    }
+
+    /// "⇢ value" in a quiet colour after the end of each line that has one.
+    private func drawLineValues() {
+        guard !lineValues.isEmpty, let style = ghostStyle, let layoutManager, let textContainer else { return }
+        let text = string as NSString
+        var starts = [0]
+        var index = 0
+        while index < text.length {
+            let found = text.range(of: "\n", range: NSRange(location: index, length: text.length - index))
+            guard found.location != NSNotFound else { break }
+            starts.append(found.location + 1)
+            index = found.location + 1
+        }
+        var byLine: [Int: [String]] = [:]
+        for value in lineValues {
+            byLine[value.line, default: []].append(value.value)
+        }
+        let origin = textContainerOrigin
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: style.font, .foregroundColor: style.color.withAlphaComponent(0.85),
+        ]
+        for (line, values) in byLine where line >= 1 && line <= starts.count {
+            let lineRange = text.lineRange(for: NSRange(location: starts[line - 1], length: 0))
+            var content = lineRange
+            if content.length > 0, text.character(at: content.location + content.length - 1) == 10 {
+                content.length -= 1
+            }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: content, actualCharacterRange: nil)
+            let rect: NSRect = glyphs.length > 0
+                ? layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+                : layoutManager.lineFragmentRect(
+                    forGlyphAt: min(glyphs.location, max(0, layoutManager.numberOfGlyphs - 1)),
+                    effectiveRange: nil
+                )
+            guard layoutManager.numberOfGlyphs > 0 else { return }
+            let label = "⇢ " + values.joined(separator: ", ")
+            let shown = label.count > 90 ? String(label.prefix(89)) + "…" : label
+            NSAttributedString(string: shown, attributes: attributes)
+                .draw(at: NSPoint(
+                    x: origin.x + (glyphs.length > 0 ? rect.maxX : rect.minX) + 18,
+                    y: origin.y + rect.minY
+                ))
+        }
     }
 
     /// The first line of the suggestion goes after the cursor; later lines start at the left edge below it, over a

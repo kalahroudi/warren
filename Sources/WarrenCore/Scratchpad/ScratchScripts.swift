@@ -18,10 +18,15 @@ enum ScratchScripts {
         return eval($__code);
     }
 
+    """# + phpInsightFunctions + #"""
     (static function (): void {
         $state = (object) [
             'hasValue' => false, 'value' => null, 'error' => null, 'started' => hrtime(true), 'ended' => null,
+            'structured' => null, 'html' => null,
         ];
+        $GLOBALS['__warren_lines'] = [];
+        $GLOBALS['__warren_queries'] = [];
+        $GLOBALS['__warren_logs'] = [];
         $resultFile = (string) getenv('WARREN_SCRATCH_RESULT');
         $snippetLine = static function (Throwable $error): ?int {
             if (str_contains($error->getFile(), "eval()'d code")) {
@@ -74,6 +79,11 @@ enum ScratchScripts {
                 'error' => $state->error,
                 'durationMs' => ($ended - $state->started) / 1e6,
                 'memoryBytes' => memory_get_peak_usage(true),
+                'lines' => $GLOBALS['__warren_lines'] ?? [],
+                'structured' => $state->structured,
+                'queries' => $GLOBALS['__warren_queries'] ?? [],
+                'logs' => $GLOBALS['__warren_logs'] ?? [],
+                'html' => $state->html,
             ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
         });
 
@@ -85,6 +95,29 @@ enum ScratchScripts {
             if ($boot === 'laravel') {
                 $app = require getcwd() . '/bootstrap/app.php';
                 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+                // The snippet's queries and log messages, for their tabs (spec 051).
+                $app['events']->listen(\Illuminate\Database\Events\QueryExecuted::class, static function ($query): void {
+                    if (count($GLOBALS['__warren_queries']) >= 500) return;
+                    $GLOBALS['__warren_queries'][] = [
+                        'sql' => $query->sql,
+                        'bindings' => array_map(static fn ($binding) => match (true) {
+                            $binding instanceof \DateTimeInterface => $binding->format('Y-m-d H:i:s'),
+                            is_scalar($binding) || $binding === null => var_export($binding, true),
+                            default => get_debug_type($binding),
+                        }, $query->bindings),
+                        'timeMs' => (float) $query->time,
+                        'connection' => $query->connectionName,
+                    ];
+                });
+                $app['events']->listen(\Illuminate\Log\Events\MessageLogged::class, static function ($event): void {
+                    if (count($GLOBALS['__warren_logs']) >= 500) return;
+                    $GLOBALS['__warren_logs'][] = [
+                        'level' => (string) $event->level,
+                        'message' => (string) $event->message,
+                        'context' => $event->context === [] ? null
+                            : json_encode($event->context, JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR),
+                    ];
+                });
             }
         } catch (Throwable $error) {
             $state->error = ['type' => get_class($error), 'message' => 'Loading the project failed: ' . $error->getMessage(),
@@ -110,6 +143,9 @@ enum ScratchScripts {
             if ($captures && $value !== null) {
                 $state->hasValue = true;
                 $state->value = $dump($value);
+                $budget = 2000;
+                $state->structured = __warren_tree($value, 0, $budget);
+                $state->html = __warren_html($value);
             }
         } catch (Throwable $error) {
             $state->ended = hrtime(true);
@@ -131,6 +167,53 @@ enum ScratchScripts {
     const snippetFile = process.env.WARREN_SCRATCH_FILE ?? "";
     const started = performance.now();
     let error = null;
+    const lines = [];
+
+    // A value in one line, for the end of its line in the editor.
+    const short = (value) => {
+      const text = inspect(value, { depth: 1, colors: false, breakLength: Infinity, maxArrayLength: 20, maxStringLength: 80 });
+      return text.length > 120 ? text.slice(0, 119) + "…" : text;
+    };
+    // Called by the rewritten snippet for each earlier top-level expression.
+    globalThis.__warrenLine = (line, value) => {
+      if (value !== undefined && lines.length < 500) lines.push({ line, value: short(value) });
+      return value;
+    };
+
+    // The value as a tree of entries, for the table and tree views.
+    let budget = 2000;
+    const tree = (value, depth) => {
+      budget--;
+      if (value === null) return { kind: "null", text: "null" };
+      if (value === undefined) return { kind: "null", text: "undefined" };
+      const type = typeof value;
+      if (type === "string") return { kind: "string", text: value.length > 2000 ? value.slice(0, 2000) + "…" : value };
+      if (type === "number" || type === "bigint") return { kind: "number", text: String(value) };
+      if (type === "boolean") return { kind: "bool", text: String(value) };
+      if (type === "function") return { kind: "string", label: "function", text: `[Function ${value.name || "anonymous"}]` };
+      if (type !== "object") return { kind: "string", text: String(value) };
+      if (value instanceof Date) return { kind: "string", label: "Date", text: isNaN(value) ? "Invalid Date" : value.toISOString() };
+      const name = value.constructor?.name;
+      const label = name && name !== "Object" && name !== "Array" ? name : null;
+      let items;
+      let kind = "object";
+      if (Array.isArray(value)) {
+        items = value.map((item, index) => [String(index), item]);
+        kind = "list";
+      } else if (value instanceof Map) {
+        items = [...value.entries()].map(([key, item]) => [typeof key === "string" ? key : inspect(key), item]);
+        kind = "map";
+      } else if (value instanceof Set) {
+        items = [...value].map((item, index) => [String(index), item]);
+        kind = "list";
+      } else {
+        items = Object.entries(value);
+      }
+      const node = { kind, label, count: items.length };
+      if (depth >= 4 || budget <= 0) return node;
+      node.entries = items.slice(0, 100).map(([key, item]) => ({ key, value: tree(item, depth + 1) }));
+      return node;
+    };
 
     const snippetLine = (stack) => {
       for (const line of String(stack ?? "").split("\n")) {
@@ -162,7 +245,21 @@ enum ScratchScripts {
       try {
         memoryBytes = process.resourceUsage().maxRSS * 1024;
       } catch {}
+      let structured = null;
+      let html = null;
+      if (hasValue) {
+        try {
+          structured = tree(globalThis.__warrenValue, 0);
+        } catch {}
+        const value = globalThis.__warrenValue;
+        if (typeof value === "string" && /^\s*<(!doctype html|html[\s>])/i.test(value) && value.length <= 2000000) {
+          html = value;
+        }
+      }
       writeFileSync(resultFile, JSON.stringify({
+        lines,
+        structured,
+        html,
         hasValue,
         value: hasValue ? inspect(globalThis.__warrenValue, { depth: 4, colors: false, maxArrayLength: 200, breakLength: 100 }) : null,
         error,

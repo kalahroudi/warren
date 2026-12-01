@@ -11,13 +11,15 @@ struct ScratchpadView: View {
     @State private var name = ""
     @State private var styling = false
     @State private var assisting = false
+    @State private var resultTab: ResultTab = .output
+    @State private var palette = false
     @Environment(\.colorScheme) private var colorScheme
 
-    private var theme: EditorTheme {
+    var theme: EditorTheme {
         EditorTheme.resolve(model.settings.theme, dark: colorScheme == .dark)
     }
 
-    private var font: NSFont {
+    var font: NSFont {
         EditorTheme.font(model.settings)
     }
 
@@ -31,6 +33,7 @@ struct ScratchpadView: View {
             }
             HSplitView {
                 VStack(spacing: 0) {
+                    TabBar(model: model)
                     WritingBar(model: model)
                     CodeEditor(
                         text: $model.code, language: model.language, theme: theme, font: font, run: model.run,
@@ -40,7 +43,8 @@ struct ScratchpadView: View {
                         suggest: model.assistantReady && model.assistant.inlineSuggestions
                             ? { [weak model] code, offset in await model?.inlineSuggestion(code: code, offset: offset) }
                             : nil,
-                        onSelection: { [weak model] range in model?.editorSelection = range }
+                        onSelection: { [weak model] range in model?.editorSelection = range },
+                        lineValues: model.lineValues
                     )
                     .accessibilityLabel("Code")
                 }
@@ -50,6 +54,14 @@ struct ScratchpadView: View {
             }
         }
         .frame(minWidth: 820, minHeight: 480)
+        .sheet(isPresented: $palette) {
+            CommandPalette(commands: commands) { palette = false }
+        }
+        .background {
+            // Keyboard shortcuts with no button of their own.
+            Button("") { palette = true }.keyboardShortcut("p", modifiers: [.command, .shift]).hidden()
+            Button("") { model.newTab() }.keyboardShortcut("t", modifiers: .command).hidden()
+        }
         .sheet(item: $model.pendingApproval) { approval in
             ApprovalSheet(approval: approval) { approved, trust in
                 model.resolve(approval, approved: approved, trust: trust)
@@ -215,112 +227,39 @@ struct ScratchpadView: View {
 
     private var outputPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if model.output.isEmpty, model.result == nil, !model.running {
-                            Text(placeholder)
-                                .font(.system(size: 12.5)).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if !model.output.isEmpty {
-                            Text(model.output.joined(separator: "\n"))
-                                .font(.system(size: 12, design: .monospaced))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        if let value = model.result?.value {
-                            valueBox(value)
-                        }
-                        if let error = model.result?.error {
-                            resultBox(label: error.line.map { "\(error.type) · line \($0)" } ?? error.type,
-                                      text: error.message + (error.location.map { "\n\($0)" } ?? ""), tint: .red)
-                            if model.assistantReady, model.explanation == nil {
-                                Button { model.explainError() } label: {
-                                    Label("Explain and fix", systemImage: "sparkles")
-                                }
-                                .controlSize(.small)
-                            }
-                            ExplanationBox(model: model)
-                        }
-                        if model.result?.timedOut == true {
-                            Text("Stopped: the run took longer than 30 seconds.")
-                                .font(.system(size: 12)).foregroundStyle(.orange)
-                        }
-                        if let message = model.message {
-                            Text(message).font(.system(size: 12)).foregroundStyle(.orange)
-                        }
-                        Color.clear.frame(height: 1).id("end")
-                    }
-                    .padding(14)
+            let tabs = ResultTab.available(model.result)
+            if tabs.count > 1 {
+                Picker("View", selection: $resultTab) {
+                    ForEach(tabs) { Text($0.title(model.result)).tag($0) }
                 }
-                .onChange(of: model.output.count) { proxy.scrollTo("end") }
-                .onChange(of: model.result) { proxy.scrollTo("end") }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
+            switch tabs.contains(resultTab) ? resultTab : .output {
+            case .table:
+                if let table = model.result?.structured?.table {
+                    ValueTable(table: table)
+                }
+            case .tree:
+                if let node = model.result?.structured {
+                    ValueTree(node: node)
+                }
+            case .queries:
+                QueryList(queries: model.result?.queries ?? [])
+            case .logs:
+                LogList(logs: model.result?.logs ?? [])
+            case .preview:
+                HTMLPreview(html: model.result?.html ?? "")
+            case .output:
+                printedOutput
             }
             Divider()
             footer
         }
         .background(Color.warrenCard)
-    }
-
-    private var placeholder: String {
-        model.context == .standalone
-            ? "Write some code and press ⌘↩. What it prints shows here, then the value of its last line."
-            : "Runs in \(model.contextName)'s folder with its packages loaded. Press ⌘↩ to run."
-    }
-
-    /// The value, coloured with the editor's palette (PHP dumps and inspected objects read like code).
-    private func valueBox(_ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Value").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(nsColor: theme.text))
-            Text(theme.attributed(value, language: model.language, font: .monospacedSystemFont(
-                ofSize: max(11, font.pointSize - 1), weight: .regular
-            )))
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(10)
-        .background(Color(nsColor: theme.background), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.warrenHairline))
-    }
-
-    private func resultBox(label: String, text: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(tint)
-            Text(text)
-                .font(.system(size: 12, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(10)
-        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            if model.running {
-                ProgressView().controlSize(.small)
-                Text("Running…")
-            } else if let result = model.result {
-                Text(result.stopped ? "Stopped" : result.succeeded ? "Done" : "Failed")
-                Text(String(format: "%.1f ms", result.durationMs))
-                if let bytes = result.memoryBytes {
-                    Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory))
-                }
-                Text(result.runtime)
-            }
-            Spacer()
-            if let status = model.completionStatus {
-                Text(status)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(status)
-            }
-        }
-        .font(.system(size: 11.5))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .onChange(of: model.result) { resultTab = .output }
     }
 }
 
@@ -351,6 +290,7 @@ struct EditorAppearanceView: View {
                 Toggle("Format before each run", isOn: $settings.formatOnRun)
                 Toggle("Recognise the language from the code", isOn: $settings.detectLanguage)
                 Toggle("Suggest completions as you type", isOn: $settings.completeAsYouType)
+                Toggle("Show each line's value after a run", isOn: $settings.showLineValues)
                     .help("⌃Space shows suggestions either way")
             }
             .formStyle(.grouped)

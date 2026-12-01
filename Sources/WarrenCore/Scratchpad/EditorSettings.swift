@@ -15,16 +15,18 @@ public struct EditorSettings: Codable, Equatable, Sendable {
     public var detectLanguage: Bool
     /// Show suggestions while typing (⌃Space shows them either way). See spec 049.
     public var completeAsYouType: Bool
+    /// Show each top-level line's value at the end of the line after a run. See spec 051.
+    public var showLineValues: Bool
 
     public static let automaticTheme = "automatic"
     public static let standard = EditorSettings(
         fontFamily: nil, fontSize: 13, theme: automaticTheme, formatOnRun: false, detectLanguage: true,
-        completeAsYouType: true
+        completeAsYouType: true, showLineValues: true
     )
 
     public init(
         fontFamily: String?, fontSize: Double, theme: String, formatOnRun: Bool, detectLanguage: Bool,
-        completeAsYouType: Bool = true
+        completeAsYouType: Bool = true, showLineValues: Bool = true
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -32,6 +34,7 @@ public struct EditorSettings: Codable, Equatable, Sendable {
         self.formatOnRun = formatOnRun
         self.detectLanguage = detectLanguage
         self.completeAsYouType = completeAsYouType
+        self.showLineValues = showLineValues
     }
 
     /// Missing fields (from an older file) take their standard values.
@@ -45,6 +48,7 @@ public struct EditorSettings: Codable, Equatable, Sendable {
         detectLanguage = try container.decodeIfPresent(Bool.self, forKey: .detectLanguage) ?? standard.detectLanguage
         completeAsYouType = try container.decodeIfPresent(Bool.self, forKey: .completeAsYouType)
             ?? standard.completeAsYouType
+        showLineValues = try container.decodeIfPresent(Bool.self, forKey: .showLineValues) ?? standard.showLineValues
     }
 }
 
