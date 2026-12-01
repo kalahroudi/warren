@@ -17,6 +17,10 @@ struct CodeEditor: NSViewRepresentable {
     /// Suggestions at an offset (spec 049); nil turns completion off.
     var complete: CompletionController.Provider?
     var completeAsYouType = true
+    /// Grey text at the cursor from the assistant (spec 050); nil turns it off.
+    var suggest: InlineSuggestionController.Provider?
+    /// Hears the selection, for writing code from a description (spec 050).
+    var onSelection: ((NSRange) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -32,7 +36,9 @@ struct CodeEditor: NSViewRepresentable {
         view.onRun = { context.coordinator.parent.run() }
         view.onFormat = { context.coordinator.parent.format() }
         view.completion = context.coordinator.completion
+        view.inline = context.coordinator.inline
         context.coordinator.completion.view = view
+        context.coordinator.inline.view = view
         view.isRichText = false
         view.allowsUndo = true
         view.isEditable = editable
@@ -68,6 +74,7 @@ struct CodeEditor: NSViewRepresentable {
         context.coordinator.configureCompletion()
         if view.string != text {
             context.coordinator.completion.cancel()
+            context.coordinator.inline.dismiss()
             // Undoable, so a format can be taken back with ⌘Z.
             let whole = NSRange(location: 0, length: (view.string as NSString).length)
             if view.shouldChangeText(in: whole, replacementString: text) {
@@ -95,6 +102,7 @@ struct CodeEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CodeEditor
         let completion = CompletionController()
+        let inline = InlineSuggestionController()
         /// What the last edit typed, for deciding whether to suggest.
         private var inserted: String?
 
@@ -108,6 +116,12 @@ struct CodeEditor: NSViewRepresentable {
             completion.language = parent.language
             completion.theme = parent.theme
             completion.font = parent.font
+            inline.provider = parent.suggest
+            inline.enabled = parent.suggest != nil
+            inline.isBlocked = { [weak completion] in completion?.isShowing ?? false }
+            (completion.view as? CodeTextView)?.ghostStyle = GhostStyle(
+                font: parent.font, color: parent.theme.colors[.comment] ?? .gray, background: parent.theme.background
+            )
         }
 
         func textView(_: NSTextView, shouldChangeTextIn _: NSRange, replacementString text: String?) -> Bool {
@@ -124,11 +138,21 @@ struct CodeEditor: NSViewRepresentable {
             if let typed = inserted, parent.complete != nil {
                 completion.textChanged(inserted: typed)
             }
+            // Typing asks the assistant; pasting, formatting or inserting written code does not.
+            if let typed = inserted, (typed as NSString).length <= 40 {
+                inline.textChanged(inserted: typed)
+            } else {
+                inline.dismiss()
+            }
             inserted = nil
         }
 
-        func textViewDidChangeSelection(_: Notification) {
+        func textViewDidChangeSelection(_ notification: Notification) {
             completion.selectionChanged()
+            inline.selectionChanged()
+            if let view = notification.object as? NSTextView {
+                parent.onSelection?(view.selectedRange())
+            }
         }
     }
 }
@@ -138,10 +162,20 @@ final class CodeTextView: NSTextView {
     var onRun: (() -> Void)?
     var onFormat: (() -> Void)?
     var completion: CompletionController?
+    var inline: InlineSuggestionController?
+    /// The assistant's suggestion at the cursor, drawn in grey (spec 050).
+    var ghost: (text: String, location: Int)? {
+        didSet { needsDisplay = true }
+    }
+
+    var ghostStyle: GhostStyle?
 
     override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if completion?.handle(keyCode: event.keyCode, modifiers: modifiers) == true {
+            return
+        }
+        if inline?.handle(keyCode: event.keyCode, modifiers: modifiers) == true {
             return
         }
         if modifiers == .command, event.keyCode == 36 || event.keyCode == 76 {
@@ -158,10 +192,60 @@ final class CodeTextView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         completion?.cancel()
+        inline?.dismiss()
         return super.resignFirstResponder()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        drawGhost()
+    }
+
+    /// The first line of the suggestion goes after the cursor; later lines start at the left edge below it, over a
+    /// background so the code underneath does not show through.
+    private func drawGhost() {
+        guard let ghost, let style = ghostStyle, let layoutManager, let textContainer,
+              ghost.location <= (string as NSString).length else { return }
+        let caret: NSRect
+        if ghost.location == (string as NSString).length, layoutManager.extraLineFragmentRect.height > 0 {
+            caret = layoutManager.extraLineFragmentRect
+        } else {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: ghost.location, length: 0),
+                                                  actualCharacterRange: nil)
+            let index = min(glyphs.location, max(0, layoutManager.numberOfGlyphs - 1))
+            let line = layoutManager.lineFragmentRect(forGlyphAt: index, effectiveRange: nil)
+            let caretX = ghost.location == (string as NSString).length
+                ? layoutManager.boundingRect(forGlyphRange: NSRange(location: index, length: 1), in: textContainer).maxX
+                : layoutManager.location(forGlyphAt: glyphs.location).x
+            caret = NSRect(x: caretX, y: line.minY, width: 0, height: line.height)
+        }
+        let origin = textContainerOrigin
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: style.font, .foregroundColor: style.color.withAlphaComponent(0.75),
+        ]
+        let lines = ghost.text.split(separator: "\n", omittingEmptySubsequences: false)
+        let height = caret.height > 0 ? caret.height : style.font.ascender - style.font.descender + style.font.leading
+        let left = origin.x + textContainer.lineFragmentPadding
+        for (index, line) in lines.enumerated() {
+            let top = origin.y + caret.minY + CGFloat(index) * height
+            let start = index == 0 ? origin.x + caret.minX : left
+            if index > 0 {
+                style.background.setFill()
+                NSRect(x: 0, y: top, width: bounds.width, height: height).fill()
+            }
+            NSAttributedString(string: String(line), attributes: attributes).draw(at: NSPoint(x: start, y: top))
+        }
     }
 
     override func insertTab(_: Any?) {
         insertText("    ", replacementRange: selectedRange())
     }
+}
+
+/// How the assistant's suggestion is drawn: the editor's font, a quiet colour, and the editor's background behind
+/// lines it draws over.
+struct GhostStyle {
+    let font: NSFont
+    let color: NSColor
+    let background: NSColor
 }

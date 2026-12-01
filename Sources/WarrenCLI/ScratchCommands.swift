@@ -8,6 +8,7 @@ usage: warren scratch run [--site <id>] [--lang php|ts|js] [--timeout <seconds>]
        warren scratch format [--site <id>] [--lang php|ts|js] [--yes] [<file> | -]
        warren scratch complete [--site <id>] [--lang php|ts|js] --at <line>:<column> [--json] [<file> | -]
        warren scratch complete --refresh-laravel --site <id> [--yes]
+       warren scratch models | suggest | write   (the assistant: run one without arguments for its usage)
 
   Runs a PHP, TypeScript or JavaScript snippet with Warren's runtimes and prints what it printed and the value of
   its last statement. Without a file (or with -) the snippet is read from standard input.
@@ -66,6 +67,10 @@ private struct ScratchOptions {
 }
 
 func runScratch(_ arguments: [String], paths: WarrenPaths) async throws {
+    if ["models", "suggest", "write"].contains(arguments.first) {
+        try await runAssistant(arguments, paths: paths)
+        return
+    }
     guard ["run", "format", "complete"].contains(arguments.first) else { throw CLIError(scratchUsage) }
     var options = try ScratchOptions(arguments.dropFirst())
     if arguments.first == "complete", options.refreshLaravel {

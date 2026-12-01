@@ -10,6 +10,7 @@ struct ScratchpadView: View {
     @State private var naming = false
     @State private var name = ""
     @State private var styling = false
+    @State private var assisting = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var theme: EditorTheme {
@@ -29,14 +30,21 @@ struct ScratchpadView: View {
                 Divider()
             }
             HSplitView {
-                CodeEditor(
-                    text: $model.code, language: model.language, theme: theme, font: font, run: model.run,
-                    format: model.format, complete: { [weak model] code, offset in
-                        await model?.suggestions(code: code, offset: offset)
-                    }, completeAsYouType: model.settings.completeAsYouType
-                )
+                VStack(spacing: 0) {
+                    WritingBar(model: model)
+                    CodeEditor(
+                        text: $model.code, language: model.language, theme: theme, font: font, run: model.run,
+                        format: model.format, complete: { [weak model] code, offset in
+                            await model?.suggestions(code: code, offset: offset)
+                        }, completeAsYouType: model.settings.completeAsYouType,
+                        suggest: model.assistantReady && model.assistant.inlineSuggestions
+                            ? { [weak model] code, offset in await model?.inlineSuggestion(code: code, offset: offset) }
+                            : nil,
+                        onSelection: { [weak model] range in model?.editorSelection = range }
+                    )
+                    .accessibilityLabel("Code")
+                }
                 .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel("Code")
                 outputPane
                     .frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -84,6 +92,7 @@ struct ScratchpadView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            assistantButton
             appearanceButton
             savedMenu
             Button { model.format() } label: {
@@ -147,6 +156,26 @@ struct ScratchpadView: View {
         }
     }
 
+    /// The assistant's settings, and ⌘K to write code when it is set up (spec 050).
+    private var assistantButton: some View {
+        HStack(spacing: 4) {
+            if model.assistantReady {
+                Button { model.beginWriting() } label: { Label("Write", systemImage: "sparkles") }
+                    .fixedSize()
+                    .keyboardShortcut("k", modifiers: .command)
+                    .help("Write or change code from a description (⌘K)")
+            }
+            Button { assisting.toggle() } label: {
+                Image(systemName: "brain")
+            }
+            .help("Model for suggestions and writing code")
+            .accessibilityLabel("Assistant settings")
+            .popover(isPresented: $assisting, arrowEdge: .bottom) {
+                AssistantSettingsView(model: model)
+            }
+        }
+    }
+
     private var appearanceButton: some View {
         Button { styling.toggle() } label: { Image(systemName: "textformat") }
             .help("Font, theme and editor options")
@@ -206,6 +235,13 @@ struct ScratchpadView: View {
                         if let error = model.result?.error {
                             resultBox(label: error.line.map { "\(error.type) · line \($0)" } ?? error.type,
                                       text: error.message + (error.location.map { "\n\($0)" } ?? ""), tint: .red)
+                            if model.assistantReady, model.explanation == nil {
+                                Button { model.explainError() } label: {
+                                    Label("Explain and fix", systemImage: "sparkles")
+                                }
+                                .controlSize(.small)
+                            }
+                            ExplanationBox(model: model)
                         }
                         if model.result?.timedOut == true {
                             Text("Stopped: the run took longer than 30 seconds.")

@@ -26,10 +26,16 @@ public enum KeychainError: Error, Equatable, LocalizedError, Sendable {
 public struct KeychainTokenStore: TokenStore {
     public let service: String
     public let account: String
+    /// What Keychain Access shows for the item.
+    public let label: String
 
-    public init(service: String = "dev.warren.cloudflare", account: String = "api-token") {
+    public init(
+        service: String = "dev.warren.cloudflare", account: String = "api-token",
+        label: String = "Warren: Cloudflare API token"
+    ) {
         self.service = service
         self.account = account
+        self.label = label
     }
 
     private var query: [String: Any] {
@@ -57,7 +63,7 @@ public struct KeychainTokenStore: TokenStore {
         guard update == errSecItemNotFound else { throw KeychainError.status(update) }
         var item = query
         item[kSecValueData as String] = data
-        item[kSecAttrLabel as String] = "Warren: Cloudflare API token"
+        item[kSecAttrLabel as String] = label
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let added = SecItemAdd(item as CFDictionary, nil)
         guard added == errSecSuccess else { throw KeychainError.status(added) }

@@ -16,6 +16,7 @@ Open **Scratchpad** from the menu bar (the popover's **Scratchpad ⌘J** button,
 - **Font and theme:** the "Aa" button (top right) picks the font, the size and a theme. *Automatic* follows the system's light or dark mode. The preview shows the change, and it applies at once.
 - **Format** (⌥⇧F) tidies the code with the site's own formatter when it has one (Prettier, Pint or PHP-CS-Fixer), else with Prettier or Pint, which Warren installs the first time. A site's own formatter is the site's code, so it asks first, like running. If the formatter cannot parse the code, nothing changes and its message shows. ⌘Z undoes a format. *Format before each run* is in the same panel.
 - **Suggestions** (spec [049](../specs/049-scratchpad-completion.md)): as you type (after a letter, `->`, `::`, `.`, `\` or `$`) or with ⌃Space, a list shows functions, methods, properties and classes. ↑↓ move, Return or Tab inserts, Esc closes. They come from phpactor (PHP) and TypeScript's own language server, installed once into Warren's cache. In a site they know its code and packages without running any of it. In a Laravel app they know `DB::`, `Cache::` and the other aliases, and after your first approved run also each model's columns and relations (**Snippets → Refresh Laravel suggestions** reads them again). Turn off "Suggest completions as you type" in the "Aa" panel to use ⌃Space only.
+- **Assistant** (spec [050](../specs/050-scratchpad-assistant.md)): with a model server of your own (any server with the OpenAI-compatible API, such as one on this Mac at `http://127.0.0.1:8000/v1`), the brain button turns on grey suggestions while typing (Tab takes them, ⌥→ one word, Esc drops them), **Write** (⌘K) to write or rewrite code from a sentence, and **Explain and fix** under an error. It is off until you turn it on, the API key goes in the Keychain, and only a server on this Mac is used unless you allow another. A small coder model makes suggestions while typing faster.
 - **Language:** paste PHP into a TypeScript editor and it switches to PHP ("Recognised as PHP"). Pick a language yourself to override it; it stays until you paste new code or clear the editor. Turn it off in the panel.
 
 Each run is a new process: variables do not carry over between runs. The value shown is the last statement's, when it is an expression (`null` and `undefined` are not shown). A promise shows what it resolves to.
@@ -34,6 +35,8 @@ warren scratch run --json --lang js - <<< 'new Map([["a", 1]])'
 warren scratch format --site shop app/snippet.php
 printf 'str_rep' | warren scratch complete --lang php --at 1:8 -
 warren scratch complete --refresh-laravel --site shop --yes
+warren scratch models
+warren scratch write "users who signed up this week" --site shop --lang php
 ```
 
 Output streams to standard output, then `=> value`. The error and a summary (time, memory, runtime) go to standard error, and the exit status is 1 on an error or time-out. `--timeout <seconds>` changes the limit; `--yes` approves loading a site's code.
