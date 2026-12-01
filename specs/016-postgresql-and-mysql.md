@@ -57,6 +57,8 @@ Surveyed 2026-11-30.
 
 **Stopping.** `bootout` as in 015. A crash is reported, not restarted.
 
+**Which server a site wants.** `DB_CONNECTION=pgsql` or `mysql` (or a `postgres` or `mysql` URL) asks for that server. A Laravel project can name its own connection instead, such as `central` in a multi-tenant app; then the plan reads that connection's `driver` from `config/database.php` as text (never running it) and asks for the server the driver names. A name the project does not define asks for nothing.
+
 **Databases for sites.** The service step creates a database named after the site (`my-shop` → `my_shop`) unless `.env` already names one the user chose (a value other than the example's or a well-known default such as `laravel`). Creating is safe to repeat. The name is recorded on the instance and shown on its card. Removing a site does not drop its database.
 
 **Pointing `.env` at it.** The step writes `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` and `DATABASE_URL`, but only variables `.env` already lists, and only where the value is empty, a placeholder, the example file's value or a well-known default (`3306`, `root`, `laravel`, …). A value the user chose is never replaced. When it changes a `DB_` variable, the migration step counts as not run, because the new database has no tables.
@@ -82,6 +84,7 @@ Checked means verified. How is in each line.
 11. [ ] Nothing from this spec starts at login: plists are bootstrapped from `run/`, as in 015. **Not checked** with a real log-out.
 12. [x] The CLI commands work and `--json` output is stable (`list`, `available`, `install`, `start`, `stop`, `connection`, `db create|list` run on real servers).
 13. [x] `./scripts/check.sh` passes (310 tests), with the Valkey release pinned.
+14. [x] A project whose `DB_CONNECTION` is a name of its own gets the database step: `ServiceTests.aConnectionNamedByTheProjectIsReadFromItsConfig` and `aTenancyAppWithItsOwnConnectionNameGetsItsDatabase`; on a real multi-tenant Laravel app (`DB_CONNECTION=central`, a `mysql` connection), `warren site plan` now shows *Start MySQL 8.4*, where before it offered no database and `migrate` failed with *Unknown database*. The step itself was not re-run on that site, which already had its database created by hand.
 
 ## Test plan
 

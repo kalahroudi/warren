@@ -219,6 +219,48 @@ struct ServiceTests {
         #expect(PlanRunner.selectedSteps(plan).contains { $0.id == "service-postgres" })
     }
 
+    @Test func aConnectionNamedByTheProjectIsReadFromItsConfig() {
+        let config = """
+        <?php
+        return [
+            'default' => env('DB_CONNECTION', 'central'),
+            'connections' => [
+                'sqlite' => [
+                    'driver' => 'sqlite',
+                    'database' => env('DB_DATABASE', database_path('database.sqlite')),
+                ],
+                'central' => [
+                    'url' => env('DATABASE_URL'),
+                    'options' => extension_loaded('pdo_mysql') ? array_filter([
+                        PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                    ]) : [],
+                    'driver' => 'mysql',
+                ],
+                "reports" => ["driver" => "pgsql"],
+            ],
+        ];
+        """
+        let drivers = ServiceHints.connectionDrivers(php: config)
+        #expect(drivers == ["sqlite": "sqlite", "central": "mysql", "reports": "pgsql"])
+        let needs = ServiceHints.needs(in: EnvFile("DB_CONNECTION=central\n"), file: ".env", connections: drivers)
+        #expect(needs.map(\.id) == ["mysql"])
+        #expect(needs.first?.evidence == ".env: DB_CONNECTION=central, a mysql connection in config/database.php")
+        // A name the project does not define is still not a service.
+        #expect(ServiceHints.needs(in: EnvFile("DB_CONNECTION=other\n"), file: ".env", connections: drivers).isEmpty)
+    }
+
+    @Test func aTenancyAppWithItsOwnConnectionNameGetsItsDatabase() throws {
+        let site = try laravel("DB_CONNECTION=central\nDB_PORT=3306\nDB_DATABASE=laravel\n")
+        let config = URL(fileURLWithPath: site.path).appendingPathComponent("config")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        try "<?php return ['connections' => ['central' => ['driver' => 'mysql']]];"
+            .write(to: config.appendingPathComponent("database.php"), atomically: true, encoding: .utf8)
+        let plan = SetupPlanner(paths: paths).plan(for: site, registered: false, inventory: [])
+        let mysql = plan.steps.first { $0.id == "service-mysql" }
+        #expect(mysql?.state == .todo)
+        #expect(plan.steps.first { $0.id == "migrate" }?.waitsFor.contains("service-mysql") == true)
+    }
+
     @Test func aSiteCanAskForAVersionInWarrenToml() throws {
         var site = try laravel("DB_CONNECTION=mysql\n")
         try "[services]\nmysql = \"8.4\"\n".write(
