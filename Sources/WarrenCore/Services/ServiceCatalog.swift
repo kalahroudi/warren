@@ -233,8 +233,8 @@ public enum ServiceCatalog {
     }()
 
     /// From the `services-build` workflow's published release.
-    static let valkeyArm64 = "71f8e2613d8aee4906a5fa0779bbdd060c5c689f267d9604ff69976f6bec23db"
-    static let valkeyIntel = "dca6cb4a4be362ea7d290831e56ef0773ab8faee52e3829a9d6c5740a02ec764"
+    static let valkeyArm64 = "89e8107b171fd612c28ff8fa5a0d997c3729185d6261388c77b0522b6aae292b"
+    static let valkeyIntel = "9d9de81d5736768530f4912d20217152ceee6ccecb405436a537eaadcdde94a7"
 
     // MARK: Mailpit
 

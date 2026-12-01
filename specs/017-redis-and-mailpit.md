@@ -55,7 +55,7 @@ Unit tests in `ServiceTests` and `SetupPlanTests`. The Valkey workflow builds an
 
 ## Rollout
 
-The release `valkey-9.0.8` was published by this PR's `publish` run and its SHA-256 values are pinned in `ServiceCatalog`. A new Valkey version means bumping `VALKEY_VERSION` and its source checksum in the workflow, running it (`workflow_dispatch`), and pinning the new values; `everyReleaseIsPinnedForBothArchitectures` fails while a pin is missing.
+The release `valkey-9.0.8` was published by this PR's `publish` run and its SHA-256 values are pinned in `ServiceCatalog`. A new Valkey version means bumping `VALKEY_VERSION` and its source checksum in the workflow, running it (`workflow_dispatch`), and pinning the new values; `everyReleaseIsPinnedForBothArchitectures` fails while a pin is missing. The workflow never replaces an asset already in the release: a re-run of a labeled pull request once overwrote both archives with a fresh, non-identical build and broke the pinned SHA-256 ("checksum mismatch" on install); the pins were updated to the published archives.
 
 ## Open questions
 
