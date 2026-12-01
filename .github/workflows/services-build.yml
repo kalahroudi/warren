@@ -82,4 +82,11 @@ jobs:
           gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" \
             --prerelease --title "Valkey ${VALKEY_VERSION}" \
             --notes "Valkey ${VALKEY_VERSION} (BSD-3-Clause) built from source for Warren. See specs/017-redis-and-mailpit.md."
-          gh release upload "$tag" "${{ steps.package.outputs.name }}" -R "$GITHUB_REPOSITORY" --clobber
+          # Never replace a published asset: builds are not byte-reproducible, so a re-run would break the pinned
+          # SHA-256 in the app. A new build needs a new version (and tag).
+          name="${{ steps.package.outputs.name }}"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx "$name"; then
+            echo "::notice::$name is already published; leaving it as is."
+          else
+            gh release upload "$tag" "$name" -R "$GITHUB_REPOSITORY"
+          fi
