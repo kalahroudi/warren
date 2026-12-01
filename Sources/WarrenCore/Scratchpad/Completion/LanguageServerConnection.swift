@@ -90,11 +90,11 @@ public final class LanguageServerConnection: @unchecked Sendable {
             return nextID
         }
         let message = Self.message(id: id, method: method, params: params)
-        let timer = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-            guard !Task.isCancelled else { return }
+        // A dispatch timer rather than a task: it fires on time even when the task pool is busy.
+        let timer = DispatchWorkItem { [weak self] in
             self?.fail(id, with: LanguageServerError.timedOut(method))
         }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
         defer { timer.cancel() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

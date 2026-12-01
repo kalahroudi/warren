@@ -79,7 +79,7 @@ struct LanguageServerConnectionTests {
 
     @Test func noAnswerTimesOut() async throws {
         let connection = try LanguageServerConnection(
-            command: ["/bin/sleep", "5"], directory: FileManager.default.temporaryDirectory, environment: [:]
+            command: ["/bin/sleep", "60"], directory: FileManager.default.temporaryDirectory, environment: [:]
         )
         defer { connection.stop() }
         await #expect(throws: LanguageServerError.timedOut("initialize")) {
