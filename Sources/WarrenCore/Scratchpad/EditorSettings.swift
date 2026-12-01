@@ -13,18 +13,25 @@ public struct EditorSettings: Codable, Equatable, Sendable {
     public var formatOnRun: Bool
     /// Switch the language when the code clearly is another one.
     public var detectLanguage: Bool
+    /// Show suggestions while typing (⌃Space shows them either way). See spec 049.
+    public var completeAsYouType: Bool
 
     public static let automaticTheme = "automatic"
     public static let standard = EditorSettings(
-        fontFamily: nil, fontSize: 13, theme: automaticTheme, formatOnRun: false, detectLanguage: true
+        fontFamily: nil, fontSize: 13, theme: automaticTheme, formatOnRun: false, detectLanguage: true,
+        completeAsYouType: true
     )
 
-    public init(fontFamily: String?, fontSize: Double, theme: String, formatOnRun: Bool, detectLanguage: Bool) {
+    public init(
+        fontFamily: String?, fontSize: Double, theme: String, formatOnRun: Bool, detectLanguage: Bool,
+        completeAsYouType: Bool = true
+    ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
         self.theme = theme
         self.formatOnRun = formatOnRun
         self.detectLanguage = detectLanguage
+        self.completeAsYouType = completeAsYouType
     }
 
     /// Missing fields (from an older file) take their standard values.
@@ -36,6 +43,8 @@ public struct EditorSettings: Codable, Equatable, Sendable {
         theme = try container.decodeIfPresent(String.self, forKey: .theme) ?? standard.theme
         formatOnRun = try container.decodeIfPresent(Bool.self, forKey: .formatOnRun) ?? standard.formatOnRun
         detectLanguage = try container.decodeIfPresent(Bool.self, forKey: .detectLanguage) ?? standard.detectLanguage
+        completeAsYouType = try container.decodeIfPresent(Bool.self, forKey: .completeAsYouType)
+            ?? standard.completeAsYouType
     }
 }
 

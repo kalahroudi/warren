@@ -140,6 +140,7 @@ struct EditorSettingsTests {
         settings.fontSize = 15
         settings.theme = "dusk"
         settings.formatOnRun = true
+        settings.completeAsYouType = false
         try store.setEditorSettings(settings)
         #expect(store.editorSettings() == settings)
 
@@ -149,5 +150,6 @@ struct EditorSettingsTests {
         #expect(older.fontSize == 11)
         #expect(older.theme == EditorSettings.automaticTheme)
         #expect(older.detectLanguage)
+        #expect(older.completeAsYouType)
     }
 }

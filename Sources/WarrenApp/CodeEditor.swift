@@ -5,7 +5,7 @@ import SwiftUI
 import WarrenCore
 
 /// The scratchpad's code editor: a plain NSTextView with syntax colouring, the user's font and theme, no smart quotes
-/// or autocorrect. ⌘↩ runs, ⌥⇧F formats, Tab inserts spaces.
+/// or autocorrect. ⌘↩ runs, ⌥⇧F formats, Tab inserts spaces, ⌃Space suggests (spec 049).
 struct CodeEditor: NSViewRepresentable {
     @Binding var text: String
     let language: ScratchLanguage
@@ -14,6 +14,9 @@ struct CodeEditor: NSViewRepresentable {
     var editable = true
     var run: () -> Void = {}
     var format: () -> Void = {}
+    /// Suggestions at an offset (spec 049); nil turns completion off.
+    var complete: CompletionController.Provider?
+    var completeAsYouType = true
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -28,6 +31,8 @@ struct CodeEditor: NSViewRepresentable {
         let view = CodeTextView()
         view.onRun = { context.coordinator.parent.run() }
         view.onFormat = { context.coordinator.parent.format() }
+        view.completion = context.coordinator.completion
+        context.coordinator.completion.view = view
         view.isRichText = false
         view.allowsUndo = true
         view.isEditable = editable
@@ -52,6 +57,7 @@ struct CodeEditor: NSViewRepresentable {
         view.setAccessibilityLabel("Code")
         scroll.documentView = view
         style(view, scroll: scroll)
+        context.coordinator.configureCompletion()
         return scroll
     }
 
@@ -59,7 +65,9 @@ struct CodeEditor: NSViewRepresentable {
         let previous = context.coordinator.parent
         context.coordinator.parent = self
         guard let view = scroll.documentView as? CodeTextView else { return }
+        context.coordinator.configureCompletion()
         if view.string != text {
+            context.coordinator.completion.cancel()
             // Undoable, so a format can be taken back with ⌘Z.
             let whole = NSRange(location: 0, length: (view.string as NSString).length)
             if view.shouldChangeText(in: whole, replacementString: text) {
@@ -83,11 +91,28 @@ struct CodeEditor: NSViewRepresentable {
         }
     }
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CodeEditor
+        let completion = CompletionController()
+        /// What the last edit typed, for deciding whether to suggest.
+        private var inserted: String?
 
         init(_ parent: CodeEditor) {
             self.parent = parent
+        }
+
+        func configureCompletion() {
+            completion.provider = parent.complete
+            completion.asYouType = parent.completeAsYouType && parent.complete != nil
+            completion.language = parent.language
+            completion.theme = parent.theme
+            completion.font = parent.font
+        }
+
+        func textView(_: NSTextView, shouldChangeTextIn _: NSRange, replacementString text: String?) -> Bool {
+            inserted = text
+            return true
         }
 
         func textDidChange(_ notification: Notification) {
@@ -96,6 +121,14 @@ struct CodeEditor: NSViewRepresentable {
                 parent.theme.apply(to: storage, language: parent.language, font: parent.font)
             }
             parent.text = view.string
+            if let typed = inserted, parent.complete != nil {
+                completion.textChanged(inserted: typed)
+            }
+            inserted = nil
+        }
+
+        func textViewDidChangeSelection(_: Notification) {
+            completion.selectionChanged()
         }
     }
 }
@@ -104,9 +137,13 @@ struct CodeEditor: NSViewRepresentable {
 final class CodeTextView: NSTextView {
     var onRun: (() -> Void)?
     var onFormat: (() -> Void)?
+    var completion: CompletionController?
 
     override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if completion?.handle(keyCode: event.keyCode, modifiers: modifiers) == true {
+            return
+        }
         if modifiers == .command, event.keyCode == 36 || event.keyCode == 76 {
             onRun?()
             return
@@ -117,6 +154,11 @@ final class CodeTextView: NSTextView {
             return
         }
         super.keyDown(with: event)
+    }
+
+    override func resignFirstResponder() -> Bool {
+        completion?.cancel()
+        return super.resignFirstResponder()
     }
 
     override func insertTab(_: Any?) {

@@ -6,11 +6,15 @@ import WarrenCore
 let scratchUsage = """
 usage: warren scratch run [--site <id>] [--lang php|ts|js] [--timeout <seconds>] [--yes] [--json] [<file> | -]
        warren scratch format [--site <id>] [--lang php|ts|js] [--yes] [<file> | -]
+       warren scratch complete [--site <id>] [--lang php|ts|js] --at <line>:<column> [--json] [<file> | -]
+       warren scratch complete --refresh-laravel --site <id> [--yes]
 
   Runs a PHP, TypeScript or JavaScript snippet with Warren's runtimes and prints what it printed and the value of
   its last statement. Without a file (or with -) the snippet is read from standard input.
   --site <id>   run inside a site: its folder, its runtime versions, its packages (and its Laravel app, booted)
   format prints the code formatted with the site's Prettier, Pint or PHP-CS-Fixer, else Warren's Prettier or Pint.
+  complete prints the suggestions at a position (1-based line and column), from phpactor or TypeScript's server.
+  --refresh-laravel  reads a Laravel site's facades and models again for suggestions (boots the app)
   --lang        the language, when the file's extension does not say it (else recognised from the code, or php)
   --timeout     stop the run after this many seconds (default 30)
   --yes         approve loading the site's code without asking
@@ -24,6 +28,8 @@ private struct ScratchOptions {
     var file: String?
     var json = false
     var yes = false
+    var position: (line: Int, column: Int)?
+    var refreshLaravel = false
 
     init(_ arguments: ArraySlice<String>) throws {
         var rest = arguments
@@ -40,6 +46,13 @@ private struct ScratchOptions {
                     throw CLIError("--timeout takes a number of seconds")
                 }
                 timeout = seconds
+            case "--at":
+                let parts = (rest.popFirst() ?? "").split(separator: ":").compactMap { Int($0) }
+                guard parts.count == 2, parts[0] > 0, parts[1] > 0 else {
+                    throw CLIError("--at takes <line>:<column>, both from 1")
+                }
+                position = (parts[0], parts[1])
+            case "--refresh-laravel": refreshLaravel = true
             case "--json": json = true
             case "--yes": yes = true
             case "-": file = nil
@@ -53,8 +66,12 @@ private struct ScratchOptions {
 }
 
 func runScratch(_ arguments: [String], paths: WarrenPaths) async throws {
-    guard ["run", "format"].contains(arguments.first) else { throw CLIError(scratchUsage) }
+    guard ["run", "format", "complete"].contains(arguments.first) else { throw CLIError(scratchUsage) }
     var options = try ScratchOptions(arguments.dropFirst())
+    if arguments.first == "complete", options.refreshLaravel {
+        try await refreshLaravelSuggestions(options.site, assumeYes: options.yes, paths: paths)
+        return
+    }
     let code: String
     if let file = options.file {
         code = try String(contentsOfFile: file, encoding: .utf8)
@@ -65,6 +82,11 @@ func runScratch(_ arguments: [String], paths: WarrenPaths) async throws {
     let (printJSONOnly, assumeYes) = (options.json, options.yes)
     let context: ScratchContext = options.site.map(ScratchContext.site) ?? .standalone
     let language = options.language ?? ScratchLanguage.guess(code) ?? .php
+    if arguments.first == "complete" {
+        guard options.position != nil else { throw CLIError("complete needs --at <line>:<column>") }
+        try await completeScratch(code, options: options, language: language, context: context, paths: paths)
+        return
+    }
     let setup = try ScratchResolver(paths: paths).resolve(language, context: context)
     let format = arguments.first == "format"
     if !format || ScratchFormatter(paths: paths).tool(for: setup).isProjects {
@@ -118,4 +140,43 @@ private func printSummary(_ result: ScratchResult, setup: ScratchSetup) {
     }
     facts.append(([setup.label] + setup.notes).joined(separator: " · "))
     FileHandle.standardError.write(Data("(\(facts.joined(separator: " · ")))\n".utf8))
+}
+
+private func completeScratch(
+    _ code: String, options: ScratchOptions, language: ScratchLanguage, context: ScratchContext, paths: WarrenPaths
+) async throws {
+    let position = options.position ?? (1, 1)
+    let offset = ScratchCompletionPosition.offset(in: code, line: position.line, column: position.column)
+    let completer = ScratchCompleter(paths: paths)
+    let list = try await completer.complete(
+        code, at: offset, language: language, context: context, waitForIndex: true
+    ) { status in
+        if !status.isEmpty {
+            FileHandle.standardError.write(Data("\(status)\n".utf8))
+        }
+    }
+    await completer.stop()
+    let typed = (code as NSString).substring(with: list.wordRange)
+    let items = CompletionFilter.apply(list.items, typed: typed)
+    if options.json {
+        printJSON(items)
+        return
+    }
+    for item in items.prefix(50) {
+        print([item.kind.rawValue.padding(toLength: 12, withPad: " ", startingAt: 0), item.label, item.detail ?? ""]
+            .joined(separator: " ").trimmingCharacters(in: .whitespaces))
+    }
+    if items.count > 50 {
+        print("… \(items.count - 50) more")
+    }
+}
+
+private func refreshLaravelSuggestions(_ site: String?, assumeYes: Bool, paths: WarrenPaths) async throws {
+    guard let site else { throw CLIError("--refresh-laravel needs --site <id>") }
+    let setup = try ScratchResolver(paths: paths).resolve(.php, context: .site(site))
+    guard setup.boot == .laravel else { throw CLIError("\(site) is not a Laravel app with its packages installed") }
+    let consented = await ScratchConsent(paths: paths).confirm(setup) { askForApproval($0, assumeYes: assumeYes) }
+    guard consented else { throw CLIError("not run: booting the site's app was not approved (--yes approves it)") }
+    let summary = try await LaravelStubs(paths: paths).generate(setup: setup)
+    print(summary)
 }

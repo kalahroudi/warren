@@ -261,9 +261,3 @@ private final class LineList: @unchecked Sendable {
         { [self] line in lock.withLock { lines.append(line) } }
     }
 }
-
-private extension String {
-    func ifEmpty(_ replacement: String) -> String {
-        isEmpty ? replacement : self
-    }
-}
