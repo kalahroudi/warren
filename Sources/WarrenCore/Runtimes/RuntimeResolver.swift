@@ -22,7 +22,9 @@ public enum RuntimeResolver {
             found[.node] = RuntimeRequirement(kind: .node, requested: range, source: .engines)
         }
         if found[.php] == nil, let range = composerPHP(in: directory) {
-            found[.php] = RuntimeRequirement(kind: .php, requested: range, source: .composer)
+            found[.php] = RuntimeRequirement(
+                kind: .php, requested: range, source: .composer, lockLimits: composerLockPHP(in: directory)
+            )
         }
         if found[.python] == nil, let range = requiresPython(in: directory) {
             found[.python] = RuntimeRequirement(kind: .python, requested: range, source: .pyproject)
@@ -78,6 +80,20 @@ public enum RuntimeResolver {
         return nil
     }
 
+    /// The PHP each package in `composer.lock` (`packages` and `packages-dev`) requires, where it says and Warren
+    /// can read it. A lock made for another PHP is only installable by a PHP all of these accept.
+    static func composerLockPHP(in directory: URL) -> [PackageLimit] {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("composer.lock")),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        let packages = ["packages", "packages-dev"].flatMap { json[$0] as? [[String: Any]] ?? [] }
+        return packages.compactMap { package in
+            guard let name = package["name"] as? String,
+                  let php = (package["require"] as? [String: Any])?["php"] as? String,
+                  VersionRange(composer: php) != nil else { return nil }
+            return PackageLimit(package: name, constraint: php.trimmingCharacters(in: .whitespaces))
+        }
+    }
+
     /// `requires-python` in `pyproject.toml`, as written.
     static func requiresPython(in directory: URL) -> String? {
         guard let text = read(directory.appendingPathComponent("pyproject.toml")),
@@ -131,6 +147,19 @@ public enum RuntimeResolver {
             }
         }
         return matching.max { $0.1 < $1.1 }?.0
+    }
+
+    /// Why `composer.lock` rules out a version the project's own range allows: the newest such version among
+    /// `versions`, and the locked packages that refuse it. Nil when the lock changes nothing.
+    public static func lockHoldsBack(
+        _ requirement: RuntimeRequirement, among versions: [String]
+    ) -> (version: String, packages: [String])? {
+        guard requirement.source == .composer, let own = VersionRange(composer: requirement.requested),
+              let newest = versions.compactMap(SemanticVersion.init).filter(own.contains).max() else { return nil }
+        let packages = requirement.lockLimits.filter { limit in
+            VersionRange(composer: limit.constraint).map { !$0.contains(newest) } ?? false
+        }.map(\.package)
+        return packages.isEmpty ? nil : ("\(newest.major).\(newest.minor)", packages)
     }
 
     /// The version to install for a requirement. Plain requests go to mise as written. A range is resolved against

@@ -90,6 +90,40 @@ struct PHPTests {
         #expect(RuntimeResolver.match(tight, among: ["8.2.30", "8.4.23"]) == "8.2.30")
     }
 
+    @Test func lockedPackagesNarrowTheComposerRange() throws {
+        // Laravel Nova 4 locks inertiajs/inertia-laravel 1.3.4, which stops at PHP 8.4.
+        let lock = #"""
+        {"packages":[
+          {"name":"inertiajs/inertia-laravel","require":{"php":"^7.3|~8.0.0|~8.1.0|~8.2.0|~8.3.0|~8.4.0"}},
+          {"name":"laravel/framework","require":{"php":"^8.2","ext-mbstring":"*"}},
+          {"name":"psr/log","require":{}}
+        ],"packages-dev":[{"name":"phpunit/phpunit","require":{"php":">=8.2"}}]}
+        """#
+        let found = try requirements(["composer.json": #"{"require":{"php":"^8.2"}}"#, "composer.lock": lock])
+        let requirement = try #require(found.first)
+        #expect(requirement.requested == "^8.2")
+        #expect(requirement.lockLimits.map(\.package) == [
+            "inertiajs/inertia-laravel", "laravel/framework", "phpunit/phpunit"
+        ])
+        #expect(RuntimeResolver.match(requirement, among: ["8.2.34", "8.5.11"]) == "8.2.34")
+        #expect(RuntimeResolver.match(requirement, among: ["8.5.11"]) == nil)
+        let offered = ["8.2.36", "8.3.37", "8.4.28", "8.5.13"]
+        #expect(RuntimeResolver.versionToInstall(for: requirement, available: offered) == "8.4.28")
+        let held = try #require(RuntimeResolver.lockHoldsBack(requirement, among: offered))
+        #expect(held.version == "8.5")
+        #expect(held.packages == ["inertiajs/inertia-laravel"])
+        let free = RuntimeRequirement(kind: .php, requested: "^8.2", source: .composer, lockLimits: [
+            PackageLimit(package: "laravel/framework", constraint: "^8.2")
+        ])
+        #expect(RuntimeResolver.lockHoldsBack(free, among: offered) == nil)
+    }
+
+    @Test func aRequirementSavedBeforeLockLimitsStillDecodes() throws {
+        let old = Data(#"{"kind":"php","requested":"^8.2","source":{"composer":{}}}"#.utf8)
+        let decoded = try JSONDecoder().decode(RuntimeRequirement.self, from: old)
+        #expect(decoded == RuntimeRequirement(kind: .php, requested: "^8.2", source: .composer))
+    }
+
     // MARK: The pinned table
 
     @Test func everyOfferedBuildIsPinnedForBothArchitectures() throws {
