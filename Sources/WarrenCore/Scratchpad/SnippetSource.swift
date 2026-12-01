@@ -23,26 +23,42 @@ public struct PreparedSnippet: Equatable, Sendable {
 public enum SnippetSource {
     /// The JavaScript global the rewritten last statement assigns to.
     static let valueName = "__warrenValue"
+    /// The function each earlier top-level expression is passed through, to record its line's value (spec 051).
+    static let phpLineFunction = "__warren_line"
+    static let scriptLineFunction = "globalThis.__warrenLine"
 
-    public static func prepare(_ code: String, language: ScratchLanguage) -> PreparedSnippet {
+    /// `lineValues` also rewrites each earlier top-level expression so its value is recorded with its line:
+    /// `$x = 5;` becomes `__warren_line(1, ($x = 5));` on the same line.
+    public static func prepare(_ code: String, language: ScratchLanguage, lineValues: Bool = false) -> PreparedSnippet {
         let original = language == .php ? blankOpeningTag(code) : code
-        let characters = Array(original)
-        guard let last = segments(characters, language: language).last else {
+        var characters = Array(original)
+        let found = segments(characters, language: language)
+        guard let last = found.last else {
             return PreparedSnippet(code: original, capturesValue: false, original: original)
         }
         let statement = String(characters[last.start ..< last.end])
-        switch classify(statement, language: language) {
-        case .returnStatement:
-            return PreparedSnippet(code: original, capturesValue: true, original: original)
-        case .other:
-            return PreparedSnippet(code: original, capturesValue: false, original: original)
-        case .expression:
+        let kind = classify(statement, language: language)
+        if kind == .expression {
             let replacement = language == .php
                 ? "return (\(statement));"
                 : "globalThis.\(valueName) = await (\(statement));"
-            let rewritten = String(characters[..<last.start]) + replacement + String(characters[last.end...])
-            return PreparedSnippet(code: rewritten, capturesValue: true, original: original)
+            characters.replaceSubrange(last.start ..< last.end, with: Array(replacement))
         }
+        if lineValues {
+            // From the end, so earlier offsets stay right.
+            for segment in found.dropLast().reversed() {
+                let text = String(characters[segment.start ..< segment.end])
+                guard classify(text, language: language) == .expression else { continue }
+                let line = characters[..<segment.start].count { $0 == "\n" } + 1
+                let function = language == .php ? phpLineFunction : scriptLineFunction
+                characters.replaceSubrange(
+                    segment.start ..< segment.end,
+                    with: Array("\(function)(\(line), (\(text)))")
+                )
+            }
+        }
+        let rewritten = String(characters)
+        return PreparedSnippet(code: rewritten, capturesValue: kind != .other, original: original)
     }
 
     /// Replaces a leading `<?php` with spaces, keeping lines and columns.

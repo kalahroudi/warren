@@ -39,13 +39,17 @@ final class ScratchpadModel: ObservableObject {
     @Published var availableModels: [String] = []
     @Published var writing: WritingRequest?
     @Published var explanation: ErrorExplanation?
+    /// The context's editor tabs and the one open (spec 051).
+    @Published var tabs = ScratchTabs()
+    /// The code the last result came from, so line values show only while it is unchanged.
+    @Published var ranCode: String?
     var editorSelection = NSRange(location: 0, length: 0)
     var cachedKey: (endpoint: String, key: String?)?
     var writingTask: Task<Void, Never>?
     var explainTask: Task<Void, Never>?
 
     let paths: WarrenPaths
-    private let store: ScratchStore
+    let store: ScratchStore
     private var runTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var guessTask: Task<Void, Never>?
@@ -130,13 +134,15 @@ final class ScratchpadModel: ObservableObject {
         return sites.first { $0.id == id }?.name ?? id
     }
 
-    private func loadCode(fallback: ScratchLanguage) {
-        let last = store.last(context)
+    func loadCode(fallback: ScratchLanguage) {
+        tabs = store.tabs(context)
+        let last = store.last(context, tab: tabs.selected)
         language = last?.language ?? fallback
         languageChosenByHand = false
         recognised = nil
         replaceCode(last?.code ?? language.starter)
         result = nil
+        ranCode = nil
         output = []
         try? store.setSelection(.init(language: language, context: context))
     }
@@ -189,7 +195,7 @@ final class ScratchpadModel: ObservableObject {
 
     func saveNow() {
         saveTask?.cancel()
-        try? store.setLast(code, language: language, context: context)
+        try? store.setLast(code, language: language, context: context, tab: tabs.selected)
         try? store.setSelection(.init(language: language, context: context))
     }
 
@@ -372,9 +378,11 @@ extension ScratchpadModel {
                 }
             }
         }
+        let ran = code
         let outcome = await Task.detached {
             try? await ScratchRunner(paths: paths).run(code, setup: setup, onLine: lines.add)
         }.value
+        ranCode = ran
         flusher.cancel()
         _ = lines.take()
         if let outcome {
@@ -419,6 +427,7 @@ extension ScratchpadModel {
     func clear() {
         output = []
         result = nil
+        ranCode = nil
         message = nil
     }
 

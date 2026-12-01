@@ -13,6 +13,51 @@ public struct SavedSnippet: Equatable, Identifiable, Sendable {
     }
 }
 
+/// One editor tab in a context (spec 051).
+public struct ScratchTab: Codable, Equatable, Identifiable, Sendable {
+    /// The first tab, whose code is the context's file from before tabs.
+    public static let first = "main"
+    public let id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// A context's tabs and the one open, kept in `config/scratchpad/tabs/<context>.json`.
+public struct ScratchTabs: Codable, Equatable, Sendable {
+    public var tabs: [ScratchTab]
+    public var selected: String
+
+    public init(tabs: [ScratchTab] = [ScratchTab(id: ScratchTab.first, name: "Snippet 1")],
+                selected: String = ScratchTab.first)
+    {
+        self.tabs = tabs
+        self.selected = tabs.contains { $0.id == selected } ? selected : tabs.first?.id ?? ScratchTab.first
+    }
+
+    /// Adds a tab after the others and opens it.
+    public mutating func add() -> ScratchTab {
+        let numbers = tabs.compactMap { Int($0.name.split(separator: " ").last ?? "") }
+        let tab = ScratchTab(id: String(UUID().uuidString.prefix(8)).lowercased(),
+                             name: "Snippet \((numbers.max() ?? tabs.count) + 1)")
+        tabs.append(tab)
+        selected = tab.id
+        return tab
+    }
+
+    /// Closes a tab (never the last one left) and opens its neighbour when it was open.
+    public mutating func close(_ id: String) {
+        guard tabs.count > 1, let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabs.remove(at: index)
+        if selected == id {
+            selected = tabs[min(index, tabs.count - 1)].id
+        }
+    }
+}
+
 /// Keeps the scratchpad's code on disk: the last code in each context (standalone or a site) with its language, so the
 /// editor reopens where it was, and snippets saved under a name. Plain files under `config/scratchpad/`, so they can be
 /// read and backed up.
@@ -35,28 +80,61 @@ public struct ScratchStore: Sendable {
         paths.scratchpadDirectory.appendingPathComponent("selection.json")
     }
 
-    func lastFile(_ language: ScratchLanguage, _ context: ScratchContext) -> URL {
-        lastDirectory.appendingPathComponent("\(context.key).\(language.fileExtension)")
+    /// The first tab's code is `last/<context>.<ext>` (as before tabs); another tab's is `last/<context>~<tab>.<ext>`.
+    func lastFile(_ language: ScratchLanguage, _ context: ScratchContext, tab: String = ScratchTab.first) -> URL {
+        let name = tab == ScratchTab.first ? context.key : "\(context.key)~\(tab)"
+        return lastDirectory.appendingPathComponent("\(name).\(language.fileExtension)")
     }
 
     // MARK: Last code
 
-    /// The code last run or edited in a context, and its language. Nil before anything was written there.
-    public func last(_ context: ScratchContext) -> (language: ScratchLanguage, code: String)? {
+    /// The code last run or edited in a context's tab, and its language. Nil before anything was written there.
+    public func last(_ context: ScratchContext,
+                     tab: String = ScratchTab.first) -> (language: ScratchLanguage, code: String)?
+    {
         for language in ScratchLanguage.allCases {
-            if let code = try? String(contentsOf: lastFile(language, context), encoding: .utf8) {
+            if let code = try? String(contentsOf: lastFile(language, context, tab: tab), encoding: .utf8) {
                 return (language, code)
             }
         }
         return nil
     }
 
-    /// Keeps one file per context, named for the code's language.
-    public func setLast(_ code: String, language: ScratchLanguage, context: ScratchContext) throws {
+    /// Keeps one file per context and tab, named for the code's language.
+    public func setLast(
+        _ code: String, language: ScratchLanguage, context: ScratchContext, tab: String = ScratchTab.first
+    ) throws {
         try FileManager.default.createDirectory(at: lastDirectory, withIntermediateDirectories: true)
-        try Data(code.utf8).write(to: lastFile(language, context), options: .atomic)
+        try Data(code.utf8).write(to: lastFile(language, context, tab: tab), options: .atomic)
         for other in ScratchLanguage.allCases where other != language {
-            try? FileManager.default.removeItem(at: lastFile(other, context))
+            try? FileManager.default.removeItem(at: lastFile(other, context, tab: tab))
+        }
+    }
+
+    // MARK: Tabs
+
+    private func tabsFile(_ context: ScratchContext) -> URL {
+        paths.scratchpadDirectory.appendingPathComponent("tabs/\(context.key).json")
+    }
+
+    /// A context's tabs, in order, and the one open. A context without the file has one tab.
+    public func tabs(_ context: ScratchContext) -> ScratchTabs {
+        guard let data = try? Data(contentsOf: tabsFile(context)),
+              let tabs = try? JSONDecoder().decode(ScratchTabs.self, from: data), !tabs.tabs.isEmpty
+        else { return ScratchTabs() }
+        return tabs
+    }
+
+    public func setTabs(_ tabs: ScratchTabs, context: ScratchContext) throws {
+        let file = tabsFile(context)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(tabs).write(to: file, options: .atomic)
+    }
+
+    /// Removes a tab's code.
+    public func removeTab(_ tab: String, context: ScratchContext) {
+        for language in ScratchLanguage.allCases {
+            try? FileManager.default.removeItem(at: lastFile(language, context, tab: tab))
         }
     }
 
