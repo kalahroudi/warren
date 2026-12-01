@@ -76,6 +76,27 @@ struct CaddyConfigTests {
         #expect(plan.configJSON.contains("localhost:3000"))
     }
 
+    @Test func plainHTTPRedirectsToTheHTTPSPortInUse() throws {
+        let config = try decode(CaddyConfig.plan(sites: [], ports: ProxyPorts(http: 8080, https: 8443), paths: paths))
+        let servers = try #require((config["apps"] as? [String: Any])?["http"] as? [String: Any])["servers"]
+        let all = try #require(servers as? [String: Any])
+        let https = try #require(all["warren"] as? [String: Any])
+        #expect((https["automatic_https"] as? [String: Any])?["disable_redirects"] as? Bool == true)
+        let wrappers = try #require(https["listener_wrappers"] as? [[String: Any]])
+        #expect(wrappers.compactMap { $0["wrapper"] as? String } == ["http_redirect", "tls"])
+
+        let http = try #require(all["warren-http"] as? [String: Any])
+        #expect(http["listen"] as? [String] == [":8080"])
+        let json = try CaddyConfig.plan(sites: [], ports: ProxyPorts(http: 8080, https: 8443), paths: paths).configJSON
+        #expect(json.contains("https://{http.request.host}:8443{http.request.uri}"))
+    }
+
+    @Test func theRedirectLeavesOutTheDefaultHTTPSPort() throws {
+        let json = try CaddyConfig.plan(sites: [], ports: ProxyPorts(), paths: paths).configJSON
+        #expect(json.contains("https://{http.request.host}{http.request.uri}"))
+        #expect(json.contains("\":80\""))
+    }
+
     @Test func noSitesStillProducesAValidConfig() throws {
         let plan = try CaddyConfig.plan(sites: [], ports: ProxyPorts(), paths: paths)
         #expect(plan.routes.isEmpty)

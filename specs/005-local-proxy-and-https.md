@@ -31,7 +31,7 @@ Warren writes Caddy's JSON configuration and drives its admin API. It does not f
 **Configuration.** A pure function turns the resolved sites (spec 004) and the chosen ports into Caddy JSON:
 
 - One route per site domain, forwarding to `localhost:<run.port>`. Sites without a `run.port` are listed as "no port" and skipped.
-- TLS from Caddy's `internal` issuer. HTTP redirects to HTTPS.
+- TLS from Caddy's `internal` issuer. HTTP redirects to HTTPS, keeping the HTTPS port when it is not 443. Caddy's own redirect drops a non-standard port, so Warren turns it off (`disable_redirects`) and adds its own server on the HTTP port that answers loopback clients with a 308 to `https://<host>[:<https port>]<path>`. The HTTPS server also has Caddy's `http_redirect` listener wrapper, so plain HTTP sent to the HTTPS port is redirected instead of failing with "Client sent an HTTP request to an HTTPS server".
 - `install_trust: false` on the local CA, always. Found while prototyping: left alone, Caddy tries to install its root into the system keychain by itself at first start (it runs `sudo`). Warren never allows that. Trust is only ever the explicit `warren proxy trust`.
 - Output is sorted and stable, so the same sites always give the same config.
 - The admin API listens on a Unix socket at `~/Warren/run/caddy.sock`, mode 0600. No TCP port 2019.
@@ -53,7 +53,6 @@ Warren writes Caddy's JSON configuration and drives its admin API. It does not f
 
 **Known limits.**
 
-- On non-standard ports the HTTP-to-HTTPS redirect drops the port (Caddy behavior), so it is only reliable on the default 80 and 443.
 - A name Warren does not serve fails the TLS handshake, because no certificate exists for it, instead of returning a 404 page. Loopback requests for known names that fail upstream behave normally.
 - `proxy trust` needs the proxy running, because Caddy fetches the root through its admin API. `untrust` works without it.
 
@@ -64,13 +63,15 @@ Warren writes Caddy's JSON configuration and drives its admin API. It does not f
 1. [x] `proxy install` downloads the pinned Caddy and verifies its SHA-512; a corrupted archive is rejected and removed.
 2. [x] Config generation is covered by unit tests: one route per site with a port, sites without a port reported, stable sorted output, loopback-only matcher present.
 3. [x] `proxy run` on high ports serves `https://acme.test:<port>` to the site's backend, and the certificate chains to Warren's root, checked with `curl --cacert` without changing the keychain.
-4. [x] Plain HTTP redirects to HTTPS.
+4. [x] Plain HTTP redirects to HTTPS, on the default and on non-standard ports, and plain HTTP sent to the HTTPS port is redirected too.
 5. [x] A request arriving from a non-loopback address (the machine's LAN IP) is refused.
 6. [x] A busy port fails with a message naming the process that holds it.
 7. [ ] `proxy trust` asks for confirmation before changing anything, and after it the system trusts the root; `proxy untrust` reverses it; `status` reports both states.
 8. [x] `proxy reload` picks up an added or removed site without restarting Caddy.
 9. [x] The admin API is a Unix socket with mode 0600, and nothing listens on TCP 2019.
 10. [x] Ctrl-C leaves no Caddy process running.
+
+*Criterion 4 on non-standard ports was rechecked with the real Caddy 2.11.7 on 18080 and 18443: `http://warren.test:18080/a/b?x=1` and `http://warren.test:18443/a?x=1` both got a 308 to `https://warren.test:18443/…` with the path and query kept, HTTPS still served the check page, and the LAN address got a 403.*
 
 *Verified with the real Caddy 2.11.7 download: 1 to 6 and 8 to 10 through the `warren` CLI, 4 on the real ports 80 and 443 as an unprivileged user, the rest on high ports. The keychain was never modified. **7 needs your admin password**, so it is for the user to check: run the proxy, then `warren proxy trust`, `warren proxy status`, `warren proxy untrust`.*
 
