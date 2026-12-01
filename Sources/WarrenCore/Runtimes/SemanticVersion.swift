@@ -46,6 +46,8 @@ struct VersionRange: Sendable {
     }
 
     private let alternatives: [[Interval]]
+    /// Further ranges a version must also be in.
+    private var others: [VersionRange] = []
 
     init?(_ text: String) {
         var alternatives: [[Interval]] = []
@@ -116,7 +118,14 @@ struct VersionRange: Sendable {
     }
 
     func contains(_ version: SemanticVersion) -> Bool {
-        alternatives.contains { $0.allSatisfy { $0.contains(version) } }
+        alternatives.contains { $0.allSatisfy { $0.contains(version) } } && others.allSatisfy { $0.contains(version) }
+    }
+
+    /// This range, keeping only the versions every one of `ranges` also contains.
+    func narrowed(by ranges: [VersionRange]) -> VersionRange {
+        var copy = self
+        copy.others += ranges
+        return copy
     }
 
     private static let operators = [">=", "<=", ">", "<", "=", "^", "~"]

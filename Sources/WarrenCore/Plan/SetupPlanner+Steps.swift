@@ -49,12 +49,20 @@ extension SetupPlanner {
         }
         return requirements.map { requirement in
             let installed = inventory.filter { $0.kind == requirement.kind }.map(\.version)
+            let known = installed + (requirement.kind == .php ? PHPRelease.offered.map(\.version) : [])
+            let held = RuntimeResolver.lockHoldsBack(requirement, among: known)
             return PlannedRuntime(
                 label: requirement.label,
                 source: proposed.contains(requirement.kind) ? "suggested" : requirement.source.label,
                 installedVersion: RuntimeResolver.match(requirement, among: installed),
                 proposed: proposed.contains(requirement.kind),
-                requirement: requirement
+                requirement: requirement,
+                lockNote: held.map { held in
+                    let names = ListFormatter.localizedString(byJoining: held.packages.prefix(3).map(\.self))
+                    let more = held.packages.count > 3 ? " and \(held.packages.count - 3) more" : ""
+                    let verb = held.packages.count == 1 ? "does" : "do"
+                    return "Not PHP \(held.version): composer.lock has \(names)\(more), which \(verb) not support it."
+                }
             )
         }
     }
@@ -88,10 +96,11 @@ extension SetupPlanner {
             let detail = runtime.proposed
                 ? "The project names no version, so Warren suggests the newest. Downloaded into Warren's folder."
                 : "From \(runtime.source). Downloaded into Warren's folder."
+            let note = runtime.lockNote.map { " \($0)" } ?? ""
             return PlanStep(
                 id: "runtime-\(name.split(separator: " ").first.map { $0.lowercased() } ?? "runtime")",
                 kind: .runtime, title: runtime.installedVersion == nil ? "Install \(name)" : "\(name) installed",
-                detail: runtime.installedVersion.map { "Using \($0)." } ?? detail, command: nil,
+                detail: (runtime.installedVersion.map { "Using \($0)." } ?? detail) + note, command: nil,
                 runsProjectCode: false, state: runtime.installedVersion == nil ? .todo : .done,
                 waitsFor: [], enabledByDefault: true
             )

@@ -53,7 +53,7 @@ Facts found that shape the design:
 
 1. `[runtime]` in `.warren.toml` (`php = "8.3"`).
 2. `.php-version` and `.tool-versions` (`php 8.3.12`), read by Warren.
-3. `composer.json`: `require.php` as a range (`^8.2`, `>=8.1 <8.4`, `8.2.*`), using the `VersionRange` matcher from 007 extended with `.*`; and `config.platform.php` when present (it wins, as Composer treats it as the target). Warren picks the newest installed minor that satisfies it, otherwise offers the newest offered minor that does.
+3. `composer.json`: `require.php` as a range (`^8.2`, `>=8.1 <8.4`, `8.2.*`), using the `VersionRange` matcher from 007 extended with `.*`; and `config.platform.php` when present (it wins, as Composer treats it as the target). Warren picks the newest installed minor that satisfies it, otherwise offers the newest offered minor that does. When `composer.lock` exists, the `require.php` of every locked package (`packages` and `packages-dev`) narrows that range too, because `composer install` refuses a PHP any of them excludes (for example Laravel Nova 4 locks `inertiajs/inertia-laravel` 1.3.4, which stops at PHP 8.4, while `composer.json` says `^8.2`). The plan step then says which locked packages hold back the newer PHP. Version files and `.warren.toml` are taken as written and are not narrowed.
 4. Nothing: no PHP requirement, nothing installed.
 
 **Running a site.** `RuntimeManager.environment(for:)` (007) gains PHP: `PATH` gets the version's `bin` and Composer's wrapper folder first; `PHPRC` and `PHP_INI_SCAN_DIR` point at `config/php/<minor>/`; `COMPOSER_HOME` and `COMPOSER_CACHE_DIR` point under `cache/packages` and `config/composer`, so nothing is written to `~/.composer`. `composer` on that `PATH` is a two-line wrapper script that runs `php composer.phar`.
@@ -71,7 +71,7 @@ Facts found that shape the design:
 Checked means verified. How is in each line.
 
 - [x] 1. Installing PHP verifies the archive's SHA-256; a wrong hash deletes the download and fails (`PHPTests`, fake download). The real pinned downloads verify in `PHPIntegrationTests`.
-- [x] 2. The needed version resolves from `.warren.toml`, then `.php-version` / `.tool-versions`, then `composer.json` (`config.platform.php` before `require.php`), including Composer's range forms (`PHPTests`).
+- [x] 2. The needed version resolves from `.warren.toml`, then `.php-version` / `.tool-versions`, then `composer.json` (`config.platform.php` before `require.php`), including Composer's range forms (`PHPTests`). A `composer.json` range is narrowed by the PHP limits of the packages in `composer.lock` (`PHPTests.lockedPackagesNarrowTheComposerRange`; checked on a Laravel 12 + Nova 4 project: Warren now picks the installed PHP 8.2.34 over 8.5.11, or offers 8.4 when neither is installed, and the plan step names `inertiajs/inertia-laravel`).
 - [x] 3. `php`, `php-fpm` and `composer` run from the install and a fake `HOME` stays empty (`PHPIntegrationTests` against the real published PHP 8.5.11: `php -m`, `php-fpm -t` with Warren's ini, `composer install`; no `.composer`, `.config/composer` or `.cache/composer` in the fake home).
 - [x] 4. A cancelled or failed install lists nothing as installed (`PHPTests`: cancel mid-download, wrong hash, no hidden folder left). Cancelling in the UI was not exercised.
 - [x] 5. `environment(for:)` for a PHP site has PHP and Composer first on `PATH` and the ini and Composer variables set (`PHPTests`; also `warren runtime env` on a real site).

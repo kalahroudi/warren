@@ -52,6 +52,8 @@ public struct PlannedRuntime: Equatable, Codable, Sendable {
     /// True when the project names no version and Warren suggests one.
     public let proposed: Bool
     public let requirement: RuntimeRequirement
+    /// Set when `composer.lock` rules out a newer PHP than `composer.json` alone would allow.
+    public var lockNote: String?
 }
 
 public struct EnvSummary: Equatable, Codable, Sendable {
