@@ -86,7 +86,7 @@ func cloneRepository(_ arguments: [String], paths: WarrenPaths) async throws {
 }
 
 /// Asks for each empty variable in the terminal. Secret names are read without echo; Enter skips.
-func askValues(_ prompts: [EnvPrompt], domain: String, assumeYes: Bool) -> [String: String] {
+func askValues(_ prompts: [EnvPrompt], siteURL: String, assumeYes: Bool) -> [String: String] {
     if assumeYes {
         return [:]
     }
@@ -95,7 +95,7 @@ func askValues(_ prompts: [EnvPrompt], domain: String, assumeYes: Bool) -> [Stri
     for prompt in prompts {
         var hint = ""
         switch prompt.offer {
-        case .siteURL: hint = " [Enter for \(EnvPrompts.siteURL(domain: domain))]"
+        case .siteURL: hint = " [Enter for \(siteURL)]"
         case .generate: hint = " [Enter to generate]"
         case .none: break
         }
@@ -111,7 +111,7 @@ func askValues(_ prompts: [EnvPrompt], domain: String, assumeYes: Bool) -> [Stri
         if !entered.isEmpty {
             answers[prompt.name] = entered
         } else if prompt.offer == .siteURL {
-            answers[prompt.name] = EnvPrompts.siteURL(domain: domain)
+            answers[prompt.name] = siteURL
         } else if prompt.offer == .generate {
             answers[prompt.name] = EnvPrompts.generatedSecret()
         }

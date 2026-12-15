@@ -14,7 +14,7 @@ just warren proxy trust       # trust Warren's root certificate (asks first, nee
 just warren proxy untrust     # undo that
 ```
 
-Use `--http-port` and `--https-port` to run on other ports, for example `8080` and `8443` while testing. `start` remembers them, so `reload`, `status` and the app use the same ports. Plain HTTP redirects to HTTPS on the port in use: `http://acme.test:8080/x` and `http://acme.test:8443/x` both go to `https://acme.test:8443/x`. Adding or removing a site updates a running proxy by itself.
+Use `--http-port` and `--https-port` to run on other ports, for example `8080` and `8443` while testing. `start` remembers them, so `restart`, `reload`, `status` and the app use the same ports, and every address Warren shows or gives to an agent includes the port, such as `https://acme.test:8443`. Use this when another program holds port 443. Plain HTTP redirects to HTTPS on the port in use: `http://acme.test:8080/x` and `http://acme.test:8443/x` both go to `https://acme.test:8443/x`. Adding or removing a site updates a running proxy by itself.
 
 `start` installs a launch agent (`~/Library/LaunchAgents/dev.warren.proxy.plist`) so launchd keeps the proxy running, restarts it if it stops, and starts it at login. `stop` removes it.
 

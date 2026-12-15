@@ -57,7 +57,7 @@ func runSiteProcess(_ verb: String, _ arguments: [String], paths: WarrenPaths) a
         print("starting \(site.id)…")
         let assumeYes = flags.contains("--yes")
         try await processes.start(site, approve: { askForApproval($0, assumeYes: assumeYes) })
-        print("running at https://\(site.domains.first ?? site.id)")
+        print("running at \(SiteAddress.url(of: site, paths: paths))")
     case "stop":
         try processes.stop(site)
         print("stopped \(site.id)")
@@ -101,7 +101,7 @@ private func printStatus(_ id: String?, json: Bool, registry: SiteRegistry, proc
             code = exit
         }
         return SiteStatusLine(
-            id: site.id, state: state.word, address: "https://\(site.domains.first ?? site.id)",
+            id: site.id, state: state.word, address: SiteAddress.url(of: site, paths: registry.paths),
             port: site.port ?? processes.ports.assigned(for: site.id), exitCode: code
         )
     }

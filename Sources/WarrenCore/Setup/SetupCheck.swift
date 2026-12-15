@@ -12,8 +12,7 @@ public enum SetupCheck {
                 message: "macOS cannot resolve \(CaddyConfig.selfCheckDomain) yet. Finish the Local domains step."
             )
         }
-        let port = httpsPort == 443 ? "" : ":\(httpsPort)"
-        guard let url = URL(string: "https://\(CaddyConfig.selfCheckDomain)\(port)/") else {
+        guard let url = URL(string: SiteAddress.url(CaddyConfig.selfCheckDomain, httpsPort: httpsPort) + "/") else {
             return CheckResult(passed: false, message: "The check address is invalid.")
         }
         let configuration = URLSessionConfiguration.ephemeral

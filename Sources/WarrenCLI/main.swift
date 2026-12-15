@@ -127,7 +127,8 @@ func runSite(_ arguments: [String], registry: SiteRegistry) async throws {
     case ("list", nil):
         let sites = try registry.list()
         if json {
-            printJSON(sites)
+            let port = NetworkSettings.load(registry.paths).httpsPort
+            printJSON(sites.map { AddressedSite($0, httpsPort: port) })
         } else if sites.isEmpty {
             print("no sites registered")
         } else {
@@ -136,7 +137,7 @@ func runSite(_ arguments: [String], registry: SiteRegistry) async throws {
     case let ("show", id?):
         let site = try registry.show(id: id)
         if json {
-            printJSON(site)
+            printJSON(AddressedSite(site, httpsPort: NetworkSettings.load(registry.paths).httpsPort))
         } else {
             describe(site)
             describe(FrameworkDetector.detect(site: site))

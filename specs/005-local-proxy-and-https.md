@@ -38,7 +38,9 @@ Warren writes Caddy's JSON configuration and drives its admin API. It does not f
 - Caddy's data directory is `~/Warren/data/caddy`, so Warren's CA is separate from any other Caddy on the machine. That directory is mode 0700.
 - macOS limits Unix socket paths to 104 bytes, so a long `WARREN_HOME` fails early with a clear message instead of a Caddy error.
 
-**Ports.** Defaults are 80 and 443. `--http-port` and `--https-port` override them, which also lets tests run unprivileged. If a port is taken, the error names the process holding it.
+**Ports.** Defaults are 80 and 443. `--http-port` and `--https-port` override them, which also lets tests run unprivileged. If a port is taken, the error names the process holding it. `start` remembers the ports, and `restart`, `reload`, `status` and the app use them when none are given.
+
+**Addresses carry the port.** When the HTTPS port is not 443 (another program, such as a VPN client, holds 443), a site loads only at `https://<domain>:<port>`. Every place that shows or returns a site's address adds `:<port>` in that case, from one helper in WarrenCore (`SiteAddress`): the MCP tools (`list_sites`, `get_site`, the `start_site` approval), `warren site status --json` and `site start`, the setup plan's "Add the site at …" step, the offered `APP_URL` value, and the app's site rows, Open buttons and popover.
 
 **Who may connect.** On macOS, an unprivileged process can bind ports 80 and 443 only on the wildcard address, not on loopback alone, so Caddy would otherwise answer other machines on the network. Every route therefore matches only loopback clients (`remote_ip` of `127.0.0.1` and `::1`) and refuses all others.
 
@@ -70,6 +72,9 @@ Warren writes Caddy's JSON configuration and drives its admin API. It does not f
 8. [x] `proxy reload` picks up an added or removed site without restarting Caddy.
 9. [x] The admin API is a Unix socket with mode 0600, and nothing listens on TCP 2019.
 10. [x] Ctrl-C leaves no Caddy process running.
+11. [x] With the proxy on HTTPS port 9443, every site address Warren shows or returns is `https://<domain>:9443`; on 443 it stays `https://<domain>`.
+
+*Criterion 11 was checked on a Mac where another program holds 443 and the real proxy runs on 9443: `warren site list --json`, `site show --json` and `site status --json` and the MCP `get_site` and `list_sites` (the built `warren mcp` over stdio) all return `https://lucky-badger.test:9443`, which answers 200. `SiteAddressTests` and the MCP address test cover 443 and 9443. `proxy restart` with no ports reuses the remembered ones (it reads them the way `status` does, checked by `proxy status` on 9443); the app views were built but not looked at.*
 
 *Criterion 4 on non-standard ports was rechecked with the real Caddy 2.11.7 on 18080 and 18443: `http://warren.test:18080/a/b?x=1` and `http://warren.test:18443/a?x=1` both got a 308 to `https://warren.test:18443/…` with the path and query kept, HTTPS still served the check page, and the LAN address got a 403.*
 

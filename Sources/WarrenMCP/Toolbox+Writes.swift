@@ -101,7 +101,7 @@ extension Toolbox {
         let untrusted = processes.approvalStep(for: site, detection: detection)
         try await gate(
             call, title: "\(verb) \(site.id)",
-            detail: "Runs the site's start command in \(site.path) and serves it at https://\(site.domains.first ?? site.id).",
+            detail: "Runs the site's start command in \(site.path) and serves it at \(SiteAddress.url(of: site, paths: paths)).",
             commands: [untrusted?.commandLine ?? detection.startLine], canTrust: untrusted != nil
         )
         if restart {
@@ -164,7 +164,7 @@ extension Toolbox {
             plan: plan,
             approve: projectApproval(call, title: title,
                                      detail: "These commands come from the project, so Warren asks before running them."),
-            values: { prompts in Self.offeredValues(prompts, site: site) },
+            values: { prompts in Self.offeredValues(prompts, site: site, paths: paths) },
             onEvent: { event in
                 if case let .output(_, line) = event {
                     output.append(line)
@@ -196,11 +196,11 @@ extension Toolbox {
     }
 
     /// The site's address and generated secrets, as the app offers them; values with no offer stay empty.
-    static func offeredValues(_ prompts: [EnvPrompt], site: ResolvedSite) -> [String: String] {
+    static func offeredValues(_ prompts: [EnvPrompt], site: ResolvedSite, paths: WarrenPaths) -> [String: String] {
         var values: [String: String] = [:]
         for prompt in prompts {
             switch prompt.offer {
-            case .siteURL: values[prompt.name] = EnvPrompts.siteURL(domain: site.domains.first ?? "\(site.id).test")
+            case .siteURL: values[prompt.name] = SiteAddress.url(of: site, paths: paths)
             case .generate: values[prompt.name] = EnvPrompts.generatedSecret()
             case .none: break
             }

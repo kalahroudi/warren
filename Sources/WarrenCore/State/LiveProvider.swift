@@ -101,6 +101,7 @@ public final class LiveProvider: StateProvider {
     private func liveSites() -> [Site] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let sharing = SiteSharing(paths: paths)
+        let httpsPort = NetworkSettings.load(paths).httpsPort
         return ((try? SiteRegistry(paths: paths).list()) ?? []).map { site in
             let runtime = RuntimeResolver.requirements(for: site).map(\.label).joined(separator: ", ")
             let label = runtime.isEmpty ? Self.noRuntime : runtime
@@ -118,7 +119,8 @@ public final class LiveProvider: StateProvider {
                 shareURL: sharing.status(of: site.id).url,
                 startLine: detection.id == nil && detection.command == nil ? "" : detection.startLine,
                 managed: run.managed,
-                exitCode: run.exitCode
+                exitCode: run.exitCode,
+                httpsPort: httpsPort
             )
         }
     }

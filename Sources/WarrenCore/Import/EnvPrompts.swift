@@ -57,11 +57,6 @@ public enum EnvPrompts {
         }
     }
 
-    /// What the "use the site's address" offer fills in.
-    public static func siteURL(domain: String) -> String {
-        "https://\(domain)"
-    }
-
     /// 32 random bytes as hex, from the system's secure generator.
     public static func generatedSecret() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)

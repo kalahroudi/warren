@@ -76,7 +76,7 @@ struct SitesView: View {
         let selected = site.id == model.selectedSiteID
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(site.domain).font(.system(size: 14, weight: .medium))
+                Text(site.host).font(.system(size: 14, weight: .medium))
                 Text("\(site.stack) · \(site.runtime)").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
@@ -132,7 +132,7 @@ struct SitesView: View {
             Card {
                 VStack(alignment: .leading, spacing: 4) {
                     SectionLabel(text: "Domain")
-                    Text("https://\(site.domain)").font(.system(size: 13.5, weight: .medium, design: .monospaced))
+                    Text(site.address).font(.system(size: 13.5, weight: .medium, design: .monospaced))
                     Text(certificateNote).font(.system(size: 12)).foregroundStyle(.secondary)
                 }
             }

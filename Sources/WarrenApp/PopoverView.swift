@@ -104,7 +104,7 @@ struct PopoverView: View {
                 HStack(spacing: 4) {
                     Button { open(site) } label: { row(site) }
                         .buttonStyle(.plain)
-                        .help(snapshot.isLive ? "Open \(site.domain)" : "")
+                        .help(snapshot.isLive ? "Open \(site.host)" : "")
                     if snapshot.isLive {
                         control(site)
                     }
@@ -120,7 +120,7 @@ struct PopoverView: View {
             StatusDot(running: site.state == .running, warning: site.state == .crashed)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 7) {
-                    Text(site.domain).font(.system(size: 13, weight: .medium))
+                    Text(site.host).font(.system(size: 13, weight: .medium))
                     if site.stack != "Unknown" {
                         Chip(text: site.stack)
                     }
@@ -163,9 +163,7 @@ struct PopoverView: View {
             openSetup()
             return
         }
-        let port = NetworkSettings.load(.fromEnvironment()).httpsPort
-        let suffix = port == 443 ? "" : ":\(port)"
-        if let url = URL(string: "https://\(site.domain)\(suffix)") {
+        if let url = URL(string: site.address) {
             NSWorkspace.shared.open(url)
         }
     }

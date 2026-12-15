@@ -34,6 +34,18 @@ public struct Site: Identifiable, Hashable, Sendable {
     /// False for a server found running that Warren did not start, which Warren cannot stop.
     public var managed = true
     public var exitCode: Int32?
+    /// The port the proxy serves HTTPS on, so addresses carry it when it is not 443.
+    public var httpsPort = 443
+
+    /// `shop.test`, or `shop.test:9443` when the proxy serves HTTPS on another port.
+    public var host: String {
+        SiteAddress.host(domain, httpsPort: httpsPort)
+    }
+
+    /// The address the site loads at, such as `https://shop.test` or `https://shop.test:9443`.
+    public var address: String {
+        SiteAddress.url(domain, httpsPort: httpsPort)
+    }
 }
 
 public struct Service: Identifiable, Hashable, Sendable {
