@@ -82,7 +82,6 @@ struct EnvValuesTests {
             .isSecret == true)
         #expect(prompt("NEXT_PUBLIC_STRIPE_KEY")?.isSecret == false)
         #expect(prompt("DATABASE_PASSWORD")?.isSecret == true && prompt("NAME")?.isSecret == false)
-        #expect(EnvPrompts.siteURL(domain: "shop.test") == "https://shop.test")
         let first = EnvPrompts.generatedSecret()
         #expect(first.count == 64 && first != EnvPrompts.generatedSecret())
     }

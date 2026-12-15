@@ -54,9 +54,8 @@ struct ValuesSheet: View {
                 }
                 switch prompt.offer {
                 case .siteURL:
-                    Button("Use \(EnvPrompts.siteURL(domain: pending.domain))") {
-                        values[prompt.name] = EnvPrompts.siteURL(domain: pending.domain)
-                    }
+                    let address = SiteAddress.url(pending.domain, paths: .fromEnvironment())
+                    Button("Use \(address)") { values[prompt.name] = address }
                 case .generate:
                     Button("Generate") { values[prompt.name] = EnvPrompts.generatedSecret() }
                 case .none:

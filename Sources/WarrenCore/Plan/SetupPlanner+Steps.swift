@@ -150,10 +150,10 @@ extension SetupPlanner {
     }
 
     func siteStep(_ site: ResolvedSite, registered: Bool) -> PlanStep {
-        let domain = site.domains.first ?? "\(site.id).test"
+        let address = SiteAddress.url(of: site, paths: paths)
         return PlanStep(
-            id: "site", kind: .site, title: registered ? "Site added" : "Add the site at https://\(domain)",
-            detail: registered ? "https://\(domain)" :
+            id: "site", kind: .site, title: registered ? "Site added" : "Add the site at \(address)",
+            detail: registered ? address :
                 "Registers the folder with Warren. Nothing in the project changes.",
             command: nil, runsProjectCode: false, state: registered ? .done : .todo, waitsFor: [],
             enabledByDefault: true

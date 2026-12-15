@@ -29,8 +29,7 @@ extension SitesView {
     }
 
     func siteURL(_ site: Site) -> URL {
-        let port = NetworkSettings.load(.fromEnvironment()).httpsPort
-        return URL(string: "https://\(site.domain)\(port == 443 ? "" : ":\(port)")") ?? URL(fileURLWithPath: "/")
+        URL(string: site.address) ?? URL(fileURLWithPath: "/")
     }
 
     /// Why a site is not up: a failed start, or a server that stopped on its own.

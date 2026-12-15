@@ -116,6 +116,20 @@ struct MCPServerTests {
         #expect(text(noService).contains("list_services"))
     }
 
+    @Test func addressesCarryTheProxysHTTPSPort() async throws {
+        let sandbox = try Sandbox("address")
+        defer { sandbox.remove() }
+        let toolbox = Toolbox(paths: sandbox.paths, approver: FakeApprover(.denied).approver)
+        try NetworkSettings(httpPort: 80, httpsPort: 443).save(sandbox.paths)
+        let standard = await text(toolbox.call("get_site", arguments: ["site": "shop"], client: "test"))
+        #expect(standard.contains("\"address\" : \"https://shop.test\""), "\(standard)")
+        try NetworkSettings(httpPort: 8080, httpsPort: 9443).save(sandbox.paths)
+        for tool in ["get_site", "list_sites"] {
+            let answer = await text(toolbox.call(tool, arguments: ["site": "shop"], client: "test"))
+            #expect(answer.contains("\"address\" : \"https://shop.test:9443\""), "\(tool): \(answer)")
+        }
+    }
+
     @Test func unknownSitesAndToolsAreErrorsTheAgentCanAct_on() async throws {
         let sandbox = try Sandbox("errors")
         defer { sandbox.remove() }

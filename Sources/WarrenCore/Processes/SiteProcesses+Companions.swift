@@ -165,7 +165,7 @@ public extension SiteProcesses {
         if let files = try SiteCertificate.ensure(for: site, paths: paths) {
             variables["VITE_DEV_SERVER_KEY"] = files.key.path
             variables["VITE_DEV_SERVER_CERT"] = files.certificate.path
-            variables["APP_URL"] = "https://\(domain)" + (httpsPort == 443 ? "" : ":\(httpsPort)")
+            variables["APP_URL"] = SiteAddress.url(domain, httpsPort: httpsPort)
         }
         return variables
     }

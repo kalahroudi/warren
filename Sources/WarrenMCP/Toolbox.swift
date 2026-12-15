@@ -98,7 +98,7 @@ public struct Toolbox: Sendable {
             exitCode = code
         }
         return SiteLine(
-            id: site.id, address: "https://\(site.domains.first ?? site.id)", domains: site.domains, path: site.path,
+            id: site.id, address: SiteAddress.url(of: site, paths: paths), domains: site.domains, path: site.path,
             framework: detection.displayName, state: state.word,
             port: site.port ?? processes.ports.assigned(for: site.id), exitCode: exitCode,
             shareURL: sharing.status(of: site.id).url

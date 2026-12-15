@@ -127,8 +127,9 @@ struct ApprovalGateTests {
          {"name": "APP_KEY", "isSecret": true, "offer": "generate"},
          {"name": "STRIPE_KEY", "isSecret": true, "offer": "none"}]
         """.utf8))
-        let values = Toolbox.offeredValues(prompts, site: sandbox.site)
-        #expect(values["APP_URL"] == "https://\(sandbox.site.domains[0])")
+        try NetworkSettings(httpPort: 8080, httpsPort: 9443).save(sandbox.paths)
+        let values = Toolbox.offeredValues(prompts, site: sandbox.site, paths: sandbox.paths)
+        #expect(values["APP_URL"] == "https://\(sandbox.site.domains[0]):9443")
         #expect(values["APP_KEY"]?.isEmpty == false)
         #expect(values["STRIPE_KEY"] == nil)
     }
