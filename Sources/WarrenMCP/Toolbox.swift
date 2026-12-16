@@ -72,12 +72,7 @@ public struct Toolbox: Sendable {
         case "list_templates": listTemplates()
         case "share_status": try shareStatus()
         case "setup_status": setupStatus()
-        case "mail_status": mailStatus()
-        case "mail_list": try await mailList(call)
-        case "mail_show": try await mailShow(call)
-        case "mail_links": try await mailLinks(call)
-        case "mail_html_check": try await mailHTMLCheck(call)
-        case "mail_spam": try await mailSpam(call)
+        case _ where call.tool.name.hasPrefix("mail_") && !call.tool.writes: try await runMailRead(call)
         default: try await runWrite(call)
         }
     }

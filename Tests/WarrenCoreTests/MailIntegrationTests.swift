@@ -51,7 +51,8 @@ struct MailIntegrationTests {
             report = ("\\nContent analysis details:   (7.5 points, 5.0 required)\\n\\n pts rule name              description\\n"
                       "---- ---------------------- --------------------------------------------------\\n"
                       " 2.5 FAKE_RULE_ONE          Fake rule one\\n 5.0 FAKE_RULE_TWO          Fake rule two\\n")
-            self.wfile.write(("SPAMD/1.1 0 EX_OK\\r\\nContent-length: %d\\r\\nSpam: True ; 7.5 / 5.0\\r\\n\\r\\n%s" % (len(report.encode()), report)).encode())
+            head = "SPAMD/1.1 0 EX_OK\\r\\nContent-length: %d\\r\\nSpam: True ; 7.5 / 5.0\\r\\n\\r\\n"
+            self.wfile.write((head % len(report.encode()) + report).encode())
     socketserver.TCPServer.allow_reuse_address = True
     socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
     """
@@ -62,7 +63,8 @@ struct MailIntegrationTests {
     port, user, subject, link = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
     m = EmailMessage(); m["From"] = "shop@x.test"; m["To"] = "ana@x.test"; m["Subject"] = subject
     m["X-Sugar-View"] = "emails.welcome"; m["X-Sugar-Mailable"] = "App\\\\Mail\\\\Welcome"
-    m.set_content("hello"); m.add_alternative('<p>hi <a href="%s">a link</a> and <a href="%s/nope">a dead one</a></p>' % (link, link), subtype="html")
+    html = '<p>hi <a href="%s">a link</a> and <a href="%s/nope">a dead one</a></p>' % (link, link)
+    m.set_content("hello"); m.add_alternative(html, subtype="html")
     s = smtplib.SMTP("127.0.0.1", port)
     if user != "-": s.login(user, "")
     s.send_message(m); s.quit()
@@ -136,7 +138,12 @@ struct MailIntegrationTests {
         // Mail from two sites, and one with no login at all.
         let link = "http://127.0.0.1:\(web)"
         for (user, subject) in [("shop", "Welcome"), ("blog", "Digest"), ("-", "Untagged")] {
-            let send = try python(Self.sendScript, [String(service.port), user, subject, link], in: root, name: "send.py")
+            let send = try python(
+                Self.sendScript,
+                [String(service.port), user, subject, link],
+                in: root,
+                name: "send.py"
+            )
             send.waitUntilExit()
             #expect(send.terminationStatus == 0, "\(subject) was not accepted")
         }
@@ -168,7 +175,9 @@ struct MailIntegrationTests {
 
         // Release: to an allowed address it reaches the relay, and Mailpit itself refuses the others.
         try await mail.release(id, to: ["ana@example.com"])
-        try await waitUntil(seconds: 10) { (try? String(contentsOf: relayed, encoding: .utf8))?.contains("=====") == true }
+        try await waitUntil(seconds: 10) {
+            (try? String(contentsOf: relayed, encoding: .utf8))?.contains("=====") == true
+        }
         let sent = try String(contentsOf: relayed, encoding: .utf8)
         #expect(sent.contains("ana@example.com") && sent.contains("Subject: Welcome"))
         await #expect(throws: MailError.self) { try await api.release(id, to: ["ana@elsewhere.org"]) }
@@ -187,11 +196,15 @@ struct MailIntegrationTests {
         """])
         #expect(wrong.status != 0)
 
-        // Sharing: a real read-only server in front of the real Mailpit.
+        try await checkShares(paths: paths, mail: mail, api: api, id: id)
+    }
+
+    /// Sharing: a real read-only server in front of the real Mailpit, then Warren's own job.
+    private func checkShares(paths: WarrenPaths, mail: MailTesting, api: MailpitAPI, id: String) async throws {
         let shares = MailShares(paths: paths)
-        let record = MailShareRecord(
+        let record = try MailShareRecord(
             id: "it1", token: "integration-token", scope: .tag("shop"), created: Date(),
-            expires: Date().addingTimeInterval(600), port: try freeLoopbackPort(), hostname: "example.trycloudflare.com"
+            expires: Date().addingTimeInterval(600), port: freeLoopbackPort(), hostname: "example.trycloudflare.com"
         )
         try shares.put(record)
         let server = MailShareServer(router: MailShareRouter(shares: shares, id: "it1", api: { try mail.api() }),
@@ -202,12 +215,74 @@ struct MailIntegrationTests {
         let session = URLSession(configuration: .ephemeral)
         let base = "http://127.0.0.1:\(record.port)/integration-token"
         let (index, _) = try await session.data(from: #require(URL(string: base + "/")))
-        #expect(String(decoding: index, as: UTF8.self).contains("Welcome"))
-        #expect(!String(decoding: index, as: UTF8.self).contains("Digest"))
+        #expect((String(bytes: index, encoding: .utf8) ?? "").contains("Welcome"))
+        #expect(!(String(bytes: index, encoding: .utf8) ?? "").contains("Digest"))
         let blog = try #require(try await api.list(tag: "blog").messages.first)
         let (_, hidden) = try await session.data(from: #require(URL(string: "\(base)/m/\(blog.id)")))
         #expect((hidden as? HTTPURLResponse)?.statusCode == 404)
         let (_, other) = try await session.data(from: #require(URL(string: "http://127.0.0.1:\(record.port)/guess/")))
         #expect((other as? HTTPURLResponse)?.statusCode == 404)
+
+        // Warren's own `warren mail serve-share` job under launchd, with the tunnel replaced by a stand-in: the link
+        // is served on its loopback port, refuses writes, and ends when stopped. (The quick tunnel itself is the one
+        // sites use; it is not run here.)
+        let program = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent(".build/debug/warren")
+        try #require(
+            FileManager.default.isExecutableFile(atPath: program.path),
+            "build the CLI first: swift build --product warren"
+        )
+        let sharing = MailShareService(paths: paths, tunnel: StandInTunnel(), program: { program }, timeout: 20)
+        let shared = try await sharing.share(.messages([id]), lifetime: 300)
+        let jobPort = shared.port
+        let jobURL = "http://127.0.0.1:\(jobPort)/\(shared.token)/"
+        let fetched = try await fetch(jobURL, within: 20)
+        #expect(fetched.contains("Welcome") && !fetched.contains("Digest"))
+        let page = try await fetch(jobURL + "m/\(id)", within: 10)
+        #expect(page.contains("Welcome") && page.contains("shop@x.test"))
+        let blocked = try Shell.run(
+            "/usr/bin/curl",
+            ["-s", "-o", "/dev/null", "-w", "%{http_code}", "-X", "DELETE", "-m", "10",
+             jobURL + "m/\(id)"]
+        )
+        #expect(blocked.output == "405")
+        try await sharing.stop(shared.id)
+        #expect(sharing.all.map(\.id) == ["it1"])
+        #expect(LaunchCtl().info(label: MailShareService.serverLabel(shared.id)) == nil)
+        try await waitUntil(seconds: 10) { !PortCheck.isListening(jobPort) }
+    }
+
+    /// Fetched with curl, which asks DNS again on each try instead of remembering a name that did not exist yet.
+    private func fetch(_ url: String, within seconds: Double) async throws -> String {
+        let deadline = Date().addingTimeInterval(seconds)
+        var last = ""
+        while Date() < deadline {
+            let result = try Shell.run("/usr/bin/curl", ["-sS", "-m", "15", "-w", "\n%{http_code}", url])
+            let lines = result.output.components(separatedBy: "\n")
+            if result.status == 0, lines.last == "200" {
+                return lines.dropLast().joined(separator: "\n")
+            }
+            last = result.output
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        Issue.record("\(url) never answered 200; last answer: \(last)")
+        throw ShareError.timedOut(Int(seconds))
+    }
+}
+
+/// Stands in for the Cloudflare quick tunnel.
+private struct StandInTunnel: ShareProvider {
+    let kind = ShareKind.cloudflareQuick
+
+    func share(_ record: ShareRecord) async throws -> ShareRecord {
+        var live = record
+        live.hostname = "stand-in.trycloudflare.com"
+        return live
+    }
+
+    func unshare(_: ShareRecord) async throws {}
+
+    func status(of _: ShareRecord) -> ShareStatus {
+        .off
     }
 }

@@ -15,6 +15,18 @@ extension Toolbox {
         text.count > limit ? String(text.prefix(limit)) + "\n… (\(text.count - limit) more characters)" : text
     }
 
+    /// The read tools, routed from `Toolbox.run`.
+    func runMailRead(_ call: Call) async throws -> String {
+        switch call.tool.name {
+        case "mail_status": mailStatus()
+        case "mail_list": try await mailList(call)
+        case "mail_show": try await mailShow(call)
+        case "mail_links": try await mailLinks(call)
+        case "mail_html_check": try await mailHTMLCheck(call)
+        default: try await mailSpam(call)
+        }
+    }
+
     func mailStatus() -> String {
         json(mail.status())
     }
@@ -30,8 +42,8 @@ extension Toolbox {
         let id: String
         let subject: String
         let from: String
-        let to: [String]
-        let cc: [String]
+        let recipients: [String]
+        let copied: [String]
         let date: String
         let tags: [String]
         let size: Int
@@ -58,8 +70,9 @@ extension Toolbox {
                 inspector[name] = values.first
             }
             return json(Shown(
-                id: message.id, subject: message.subject, from: message.from?.text ?? "", to: message.to.map(\.text),
-                cc: message.cc.map(\.text), date: message.date, tags: message.tags, size: message.size,
+                id: message.id, subject: message.subject, from: message.from?.text ?? "",
+                recipients: message.recipients.map(\.text),
+                copied: message.copied.map(\.text), date: message.date, tags: message.tags, size: message.size,
                 attachments: message.attachments.map(\.fileName), inspector: inspector, text: clip(message.text, 6000)
             ))
         }
@@ -115,7 +128,8 @@ extension Toolbox {
             mustAsk: true
         )
         let record = try await MailShareService(paths: paths).share(scope, lifetime: lifetime)
-        return record.url.map { "Shared \(scope.summary) at \($0) (id \(record.id), expires \(record.expires.formatted()))." }
+        return record.url
+            .map { "Shared \(scope.summary) at \($0) (id \(record.id), expires \(record.expires.formatted()))." }
             ?? "Sharing started; mail_status shows the link."
     }
 

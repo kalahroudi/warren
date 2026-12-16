@@ -206,7 +206,12 @@ public struct MailTesting: Sendable {
         }
         settings.pop3 = pop3
         try settings.save(paths)
-        return MailPOP3Credentials(host: ServiceRecipe.host, port: pop3.port, username: pop3.username, password: password)
+        return MailPOP3Credentials(
+            host: ServiceRecipe.host,
+            port: pop3.port,
+            username: pop3.username,
+            password: password
+        )
     }
 
     /// A new password, shown once. The old one stops working when Mailpit restarts.
@@ -223,7 +228,11 @@ public struct MailTesting: Sendable {
         secrets.pop3Password.delete()
     }
 
-    static func freePort(_ choices: [Int], avoiding taken: Set<Int>, isFree: (Int) -> Bool = SitePorts.systemIsFree) throws
+    static func freePort(
+        _ choices: [Int],
+        avoiding taken: Set<Int>,
+        isFree: (Int) -> Bool = SitePorts.systemIsFree
+    ) throws
         -> Int
     {
         guard let port = choices.first(where: { !taken.contains($0) && isFree($0) }) else {
@@ -250,17 +259,19 @@ public struct MailTesting: Sendable {
     }
 
     /// One action: installs SpamAssassin if needed, records the choice, and restarts Mailpit if it is running.
-    public func setSpam(_ on: Bool, onProgress: @Sendable (String) -> Void = { _ in }) async throws {
+    public func setSpam(_ enabled: Bool, onProgress: @Sendable (String) -> Void = { _ in }) async throws {
         var settings = settings
-        if on {
-            if let problem = Self.spamProblem() { throw MailError.spamFailed(problem) }
+        if enabled {
+            if let problem = Self.spamProblem() {
+                throw MailError.spamFailed(problem)
+            }
             _ = try mailpit()
             try await manager.install(.spam, onProgress: onProgress)
         }
-        settings.spam = on
+        settings.spam = enabled
         try settings.save(paths)
         try await apply(onProgress: onProgress)
-        if !on, manager.list().contains(where: { $0.kind == .spam }) {
+        if !enabled, manager.list().contains(where: { $0.kind == .spam }) {
             try await manager.stop("spam")
         }
     }

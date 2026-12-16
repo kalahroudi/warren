@@ -128,7 +128,9 @@ private func mailList(_ mail: MailTesting, _ options: MailOptions) async throws 
     }
     for message in list.messages {
         let tags = message.tags.isEmpty ? "" : "  [\(message.tags.joined(separator: ", "))]"
-        print("\(message.id)  \(message.created.prefix(19))  \(message.from?.address ?? "?")  \(message.subject)\(tags)")
+        print(
+            "\(message.id)  \(message.created.prefix(19))  \(message.from?.address ?? "?")  \(message.subject)\(tags)"
+        )
     }
     print("\(list.messages.count) of \(list.matching) shown")
 }
@@ -136,7 +138,7 @@ private func mailList(_ mail: MailTesting, _ options: MailOptions) async throws 
 private func mailShow(_ mail: MailTesting, _ id: String, _ options: MailOptions) async throws {
     let api = try mail.api()
     if options.flags.contains("--source") || options.flags.contains("--raw") {
-        print(try await api.source(id), terminator: "")
+        try await print(api.source(id), terminator: "")
     } else if options.flags.contains("--headers") {
         let headers = try await api.headers(id)
         if options.json {
@@ -147,9 +149,9 @@ private func mailShow(_ mail: MailTesting, _ id: String, _ options: MailOptions)
             }
         }
     } else if options.flags.contains("--html") {
-        print(try await api.message(id).html)
+        try await print(api.message(id).html)
     } else if options.flags.contains("--text") {
-        print(try await api.message(id).text)
+        try await print(api.message(id).text)
     } else {
         let message = try await api.message(id)
         if options.json {
@@ -157,8 +159,10 @@ private func mailShow(_ mail: MailTesting, _ id: String, _ options: MailOptions)
             return
         }
         print("Subject: \(message.subject)\nFrom:    \(message.from?.text ?? "?")")
-        print("To:      \(message.to.map(\.text).joined(separator: ", "))")
-        print("Date:    \(message.date)\nTags:    \(message.tags.joined(separator: ", "))\nView:    \(api.viewURL(message.id))")
+        print("To:      \(message.recipients.map(\.text).joined(separator: ", "))")
+        print(
+            "Date:    \(message.date)\nTags:    \(message.tags.joined(separator: ", "))\nView:    \(api.viewURL(message.id))"
+        )
         print("\n" + (message.text.isEmpty ? "(no text part; use --html)" : message.text))
     }
 }

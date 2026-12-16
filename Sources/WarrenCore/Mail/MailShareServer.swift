@@ -79,9 +79,9 @@ public struct MailShareRouter: Sendable {
     }
 
     private static func same(_ left: String, _ right: String) -> Bool {
-        let (a, b) = (Array(left.utf8), Array(right.utf8))
-        guard a.count == b.count else { return false }
-        return zip(a, b).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
+        let (lhs, rhs) = (Array(left.utf8), Array(right.utf8))
+        guard lhs.count == rhs.count else { return false }
+        return zip(lhs, rhs).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
     }
 
     public func reply(method: String, target: String) async -> MailHTTPReply {
@@ -92,7 +92,8 @@ public struct MailShareRouter: Sendable {
         }
         // A revoked or unknown share looks like any other missing page.
         guard let record = shares.record(id: id) else { return .notFound() }
-        let path = target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        let path = target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first
+            .map(String.init) ?? ""
         let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         guard let token = parts.first, Self.same(token, record.token) else { return .notFound() }
         if record.isExpired(now()) {
@@ -138,7 +139,9 @@ public struct MailShareRouter: Sendable {
                 ?? "application/octet-stream"
             return MailHTTPReply(
                 status: 200, contentType: type, body: data,
-                extra: ["Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"]
+                extra: [
+                    "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+                ]
             )
         }
     }
@@ -204,8 +207,8 @@ public struct MailShareRouter: Sendable {
 
     private func page(_ message: MailMessage, base: String) -> MailHTTPReply {
         let fields: [(String, String)] = [
-            ("From", message.from?.text ?? ""), ("To", message.to.map(\.text).joined(separator: ", ")),
-            ("Cc", message.cc.map(\.text).joined(separator: ", ")), ("Date", message.date),
+            ("From", message.from?.text ?? ""), ("To", message.recipients.map(\.text).joined(separator: ", ")),
+            ("Cc", message.copied.map(\.text).joined(separator: ", ")), ("Date", message.date),
         ].filter { !$0.1.isEmpty }
         let meta = fields.map { "\(Self.escape($0.0)): \(Self.escape($0.1))" }.joined(separator: "<br>")
         let hasHTML = !message.html.isEmpty
@@ -240,18 +243,28 @@ public struct MailShareRouter: Sendable {
 extension MailSummary {
     init(_ message: MailMessage) {
         self.init(
-            id: message.id, subject: message.subject, from: message.from, to: message.to, created: message.date,
+            id: message.id, subject: message.subject, from: message.from, recipients: message.recipients,
+            created: message.date,
             tags: message.tags, size: message.size, attachments: message.attachments.count, read: true, snippet: ""
         )
     }
 
-    init(id: String, subject: String, from: MailAddress?, to: [MailAddress], created: String, tags: [String], size: Int,
-         attachments: Int, read: Bool, snippet: String)
-    {
+    init(
+        id: String,
+        subject: String,
+        from: MailAddress?,
+        recipients: [MailAddress],
+        created: String,
+        tags: [String],
+        size: Int,
+        attachments: Int,
+        read: Bool,
+        snippet: String
+    ) {
         self.id = id
         self.subject = subject
         self.from = from
-        self.to = to
+        self.recipients = recipients
         self.created = created
         self.tags = tags
         self.size = size
@@ -319,16 +332,15 @@ public final class MailShareServer: @unchecked Sendable {
     }
 
     private func respond(_ connection: NWConnection, to buffer: Data, timeout: DispatchWorkItem) {
-        let line = String(decoding: buffer.prefix(while: { $0 != 13 && $0 != 10 }), as: UTF8.self)
+        let line = String(bytes: buffer.prefix(while: { $0 != 13 && $0 != 10 }), encoding: .utf8) ?? ""
         let words = line.split(separator: " ").map(String.init)
         let router = router
         let handle = Handle(connection: connection, timeout: timeout)
         Task {
-            let reply: MailHTTPReply
-            if words.count >= 2, words[1].hasPrefix("/"), words[1].utf8.count <= 2048 {
-                reply = await router.reply(method: words[0], target: words[1])
+            let reply: MailHTTPReply = if words.count >= 2, words[1].hasPrefix("/"), words[1].utf8.count <= 2048 {
+                await router.reply(method: words[0], target: words[1])
             } else {
-                reply = MailHTTPReply.plain("Bad request.\n", status: 400)
+                MailHTTPReply.plain("Bad request.\n", status: 400)
             }
             handle.connection.send(
                 content: reply.serialized(includeBody: words.first != "HEAD"),

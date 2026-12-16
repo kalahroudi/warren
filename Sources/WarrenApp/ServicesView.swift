@@ -32,7 +32,7 @@ final class ServicesModel: ObservableObject {
     /// Versions offered that are not installed yet.
     func offered(installed: [Service]) -> [ServiceRelease] {
         let ids = Set(installed.map(\.id))
-        return ServiceCatalog.releases.filter { !ids.contains($0.instanceID) }
+        return ServiceCatalog.releases.filter { !ids.contains($0.instanceID) && $0.kind != .spam }
     }
 
     func install(_ release: ServiceRelease, then refresh: @escaping () -> Void) {
@@ -106,6 +106,7 @@ final class ServicesModel: ObservableObject {
 struct ServicesView: View {
     @ObservedObject var model: AppModel
     @StateObject private var services = ServicesModel()
+    @StateObject private var mail = MailModel()
     @State private var deleteData = false
 
     var body: some View {
@@ -134,10 +135,14 @@ struct ServicesView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
                     ForEach(model.snapshot.services) { card($0) }
                 }
+                if model.snapshot.isLive {
+                    MailPanel(model: mail)
+                }
             }
             Spacer()
         }
         .padding(24)
+        .task(id: model.snapshot.services.map { "\($0.id) \($0.runState.label)" }) { mail.reload() }
         .sheet(item: $services.removal) { removal in removeSheet(removal) }
     }
 

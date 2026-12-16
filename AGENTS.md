@@ -52,6 +52,7 @@ just warren service list                 # PostgreSQL, MySQL, Redis, Mailpit; se
 just warren site processes <id>          # queue, scheduler, Vite, Reverb; see docs/laravel.md
 just warren scratch run --lang php -     # run a snippet; --site <id> runs it inside a site; see docs/scratchpad.md
 just warren mcp clients                  # agent apps and the MCP server; see docs/agents.md
+just warren mail list --site <id>        # caught mail per site, checks, release, POP3, sharing; see docs/mail.md
 ```
 
 The app shows real state. `WARREN_DEMO=1` shows demo data instead (screenshots, design work), and `WARREN_HOME` points it at another state folder, `WARREN_SITES` at another default folder for new projects, and `WARREN_OPEN=main|services|agents|add|setup|scratchpad|popover` opens a window (or the popover) at launch.

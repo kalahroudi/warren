@@ -47,45 +47,6 @@ enum ToolDefinitions {
             schema(["service": service], required: ["service"])
         case "service_logs":
             schema(["service": service, "lines": lines], required: ["service"])
-        case "mail_list":
-            schema([
-                "site": string("Only this site's inbox (its id from list_sites). Omit for all mail."),
-                "query": string("Mailpit search, such as `subject:welcome` or `to:ana@example.com`."),
-                "limit": integer("How many messages. Default 20, at most 100."),
-            ])
-        case "mail_show":
-            schema([
-                "message": string("A message id from mail_list, or `latest`."),
-                "view": enumeration(["summary", "text", "html", "headers", "source"], "What to return. Default summary."),
-            ], required: ["message"])
-        case "mail_links":
-            schema([
-                "message": string("A message id from mail_list, or `latest`."),
-                "follow": .object(["type": "boolean", "description": "Follow redirects. Default false."]),
-            ], required: ["message"])
-        case "mail_html_check", "mail_spam":
-            schema(["message": string("A message id from mail_list, or `latest`.")], required: ["message"])
-        case "mail_release":
-            schema([
-                "message": string("The message id to send."),
-                "to": .object([
-                    "type": "array", "items": .object(["type": "string"]),
-                    "description": "The addresses to send it to. The relay may allow only some.",
-                ]),
-            ], required: ["message", "to"])
-        case "mail_share":
-            schema([
-                "messages": .object([
-                    "type": "array", "items": .object(["type": "string"]),
-                    "description": "Message ids to share. Omit and give site to share a whole inbox.",
-                ]),
-                "site": string("Share this site's whole inbox."),
-                "expires": string("How long the link works: 30m, 12h or 7d. Default 24h, at most 30d."),
-            ])
-        case "mail_stop_share":
-            schema(["share": string("A share id from mail_status.")], required: ["share"])
-        case "mail_pop3":
-            schema(["action": enumeration(["enable", "disable"], "Turn POP3 on or off.")], required: ["action"])
         case "create_site":
             schema([
                 "name": string("The project's name; also its folder name and site id."),
@@ -110,7 +71,7 @@ enum ToolDefinitions {
                 "timeout": integer("Seconds before the run is stopped. Default 30, at most 300."),
             ], required: ["code"])
         default:
-            schema()
+            mailSchema(name) ?? schema()
         }
     }
 
@@ -118,11 +79,24 @@ enum ToolDefinitions {
         let annotations = Tool.Annotations(
             title: nil,
             readOnlyHint: !tool.writes,
-            destructiveHint: tool.writes ? ["stop_site", "stop_service", "stop_share", "restart_site", "mail_stop_share"]
-                .contains(tool.name) : nil,
+            destructiveHint: tool.writes ? [
+                "stop_site",
+                "stop_service",
+                "stop_share",
+                "restart_site",
+                "mail_stop_share"
+            ]
+            .contains(tool.name) : nil,
             idempotentHint: tool.writes ? nil : true,
-            openWorldHint: ["share_site", "install_runtime", "install_service", "create_site", "mail_share", "mail_release"]
-                .contains(tool.name)
+            openWorldHint: [
+                "share_site",
+                "install_runtime",
+                "install_service",
+                "create_site",
+                "mail_share",
+                "mail_release"
+            ]
+            .contains(tool.name)
         )
         var summary = tool.summary
         if tool.writes {

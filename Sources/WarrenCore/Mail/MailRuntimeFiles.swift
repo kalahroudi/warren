@@ -59,12 +59,16 @@ enum MailRuntimeFiles {
 extension ServiceManager {
     /// Before Mailpit starts: writes the login files it reads, and starts spam scoring when it is on. A spam service
     /// that cannot start never stops mail from being caught; the checks just report it is off.
-    func prepareMailpit(_ service: InstalledService, onProgress: @Sendable (String) -> Void) async throws {
+    func prepareMailpit(_: InstalledService, onProgress: @Sendable (String) -> Void) async throws {
         MailRuntimeFiles.remove(paths)
         var settings = MailSettings.load(paths)
         if var pop3 = settings.pop3 {
             if !isFree(pop3.port) {
-                pop3.port = try MailTesting.freePort(MailSettings.pop3PortChoices, avoiding: takenPorts(), isFree: isFree)
+                pop3.port = try MailTesting.freePort(
+                    MailSettings.pop3PortChoices,
+                    avoiding: takenPorts(),
+                    isFree: isFree
+                )
                 settings.pop3 = pop3
                 try settings.save(paths)
             }
@@ -73,7 +77,9 @@ extension ServiceManager {
         }
         if let relay = settings.relay {
             let password = mailSecrets.relayPassword.read()
-            if relay.username != nil, password == nil { throw MailError.relayPasswordMissing }
+            if relay.username != nil, password == nil {
+                throw MailError.relayPasswordMissing
+            }
             try MailRuntimeFiles.write(
                 MailRuntimeFiles.relayYAML(relay, password: password), to: MailRuntimeFiles.relay(paths)
             )

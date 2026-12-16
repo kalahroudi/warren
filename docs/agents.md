@@ -20,11 +20,12 @@ The server runs only while an agent is connected. Nothing of it runs in between.
 
 | Group | Tools | Default |
 |---|---|---|
-| Inspect what is running | `list_sites`, `get_site`, `site_logs`, `site_plan`, `list_services`, `service_connection`, `service_logs`, `list_runtimes`, `list_templates`, `share_status`, `setup_status` | Always on |
-| Start and stop | `start_site`, `stop_site`, `restart_site`, `start_service`, `stop_service`, `stop_share` | Auto |
+| Inspect what is running | `list_sites`, `get_site`, `site_logs`, `site_plan`, `list_services`, `service_connection`, `service_logs`, `list_runtimes`, `list_templates`, `share_status`, `setup_status`, `mail_status`, `mail_list`, `mail_show`, `mail_links`, `mail_html_check`, `mail_spam` | Always on |
+| Start and stop | `start_site`, `stop_site`, `restart_site`, `start_service`, `stop_service`, `stop_share`, `mail_stop_share` | Auto |
 | Create and set up | `setup_site`, `create_site`, `install_service` | Ask first |
 | Download a runtime | `install_runtime` | Ask first |
-| Share a site on the internet | `share_site` | Ask first (cannot be Auto) |
+| Share a site on the internet | `share_site`, `mail_share` | Ask first (cannot be Auto) |
+| Send caught mail or open it to mail clients | `mail_release`, `mail_pop3` | Ask first (cannot be Auto) |
 | Run code | `run_snippet` | Ask first (cannot be Auto) |
 
 Change a group on the Agents page (**Auto**, **Ask first**, **Off**). Whatever the policy, a command that comes from a project (a start command, an install script) asks until you trust the project, exactly as in the app.

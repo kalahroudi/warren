@@ -222,10 +222,8 @@ public struct MailShareService: Sendable {
     }
 
     private func startServer(_ record: MailShareRecord, program: URL) throws {
-        var environment: [String: String] = [:]
-        if let home = ProcessInfo.processInfo.environment["WARREN_HOME"] {
-            environment["WARREN_HOME"] = home
-        }
+        // The server reads the same state this process does, wherever that lives.
+        let environment = ["WARREN_HOME": paths.root.path]
         let job = ManagedJob(
             label: Self.serverLabel(record.id), stem: "mailshare-\(record.id)", program: program.path,
             arguments: ["mail", "serve-share", "--id", record.id], environment: environment,

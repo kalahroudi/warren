@@ -98,8 +98,11 @@ struct MCPServerTests {
         defer { sandbox.remove() }
         let approver = FakeApprover(.denied)
         let toolbox = Toolbox(paths: sandbox.paths, approver: approver.approver)
-        // The service and mail tools need an installed service; they are covered by their errors below and in MailTests.
-        for tool in AgentTool.all where !tool.writes && !tool.name.hasPrefix("service_") && !tool.name.hasPrefix("mail_") {
+        // The service and mail tools need an installed service; they are covered by their errors below and in
+        // MailTests.
+        for tool in AgentTool.all
+            where !tool.writes && !tool.name.hasPrefix("service_") && !tool.name.hasPrefix("mail_")
+        {
             let arguments: [String: Value] = ["site": "shop"]
             let result = await toolbox.call(tool.name, arguments: arguments, client: "test")
             #expect(result.isError == false, "\(tool.name): \(text(result))")

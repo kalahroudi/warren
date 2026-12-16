@@ -269,7 +269,10 @@ public struct ServiceManager: Sendable {
         try manager.moveItem(at: top, to: destination)
         if release.kind == .spam {
             // The script runs through `perl`, but the installed-check looks for an executable file.
-            try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.appendingPathComponent(binary).path)
+            try manager.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: destination.appendingPathComponent(binary).path
+            )
         }
     }
 
@@ -349,7 +352,11 @@ public struct ServiceManager: Sendable {
             }
         }
         onProgress("Starting \(service.label) on port \(service.port)")
-        defer { if service.kind == .mailpit { MailRuntimeFiles.remove(paths) } }
+        defer {
+            if service.kind == .mailpit {
+                MailRuntimeFiles.remove(paths)
+            }
+        }
         try await driver.start(recipe.instance)
     }
 
@@ -369,50 +376,6 @@ public struct ServiceManager: Sendable {
         for service in list() {
             try? await driver.stop(recipe(service).instance)
         }
-    }
-
-    // MARK: Databases
-
-    public func createDatabase(_ id: String, name: String) throws {
-        let service = try service(id)
-        if service.kind == .s3 {
-            return try createBucket(service, name: name)
-        }
-        guard ServiceRecipe.isValidDatabaseName(name) else { throw ServiceError.invalidDatabaseName(name) }
-        guard let command = recipe(service).createDatabaseCommand(name)
-        else { throw ServiceError.noDatabases(service.label) }
-        let result = try Shell.run(command[0], Array(command.dropFirst()))
-        guard result.status == 0 || result.output.contains("already exists") else {
-            throw ServiceError.databaseFailed(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-    }
-
-    public func dropDatabase(_ id: String, name: String) throws {
-        let service = try service(id)
-        guard let command = recipe(service).dropDatabaseCommand(name)
-        else { throw ServiceError.invalidDatabaseName(name) }
-        let result = try Shell.run(command[0], Array(command.dropFirst()))
-        guard result.status == 0 else {
-            throw ServiceError.databaseFailed(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        var updated = service
-        updated.databases = updated.databases.filter { $0.value != name }
-        try store.save(updated)
-    }
-
-    public func databases(_ id: String) throws -> [String] {
-        let service = try service(id)
-        if service.kind == .s3 {
-            return try buckets(service)
-        }
-        guard let command = recipe(service).listDatabasesCommand()
-        else { throw ServiceError.noDatabases(service.label) }
-        let result = try Shell.run(command[0], Array(command.dropFirst()))
-        guard result.status == 0 else {
-            throw ServiceError.databaseFailed(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        return result.output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
     }
 }
 

@@ -95,12 +95,24 @@ public struct AgentTool: Sendable, Identifiable, Hashable {
         AgentTool("list_runtimes", .inspect, "Installed Node, Bun, PHP and Python versions."),
         AgentTool("list_templates", .inspect, "The starters create_site can make."),
         AgentTool("share_status", .inspect, "Which sites are shared on the internet, and their links."),
-        AgentTool("mail_status", .inspect, "Mail testing: Mailpit, per-site inboxes, spam scoring, relay, POP3, shared links."),
+        AgentTool(
+            "mail_status",
+            .inspect,
+            "Mail testing: Mailpit, per-site inboxes, spam scoring, relay, POP3, shared links."
+        ),
         AgentTool("mail_list", .inspect, "Caught messages, newest first; give a site to see only its inbox."),
-        AgentTool("mail_show", .inspect, "One message: headers, text, HTML or source. Includes X-Sugar-* inspector headers."),
+        AgentTool(
+            "mail_show",
+            .inspect,
+            "One message: headers, text, HTML or source. Includes X-Sugar-* inspector headers."
+        ),
         AgentTool("mail_links", .inspect, "Opens every link in a message and reports which ones fail."),
         AgentTool("mail_html_check", .inspect, "How well mail clients support the message's HTML and CSS."),
-        AgentTool("mail_spam", .inspect, "The message's spam score and the rules that matched (needs spam scoring on)."),
+        AgentTool(
+            "mail_spam",
+            .inspect,
+            "The message's spam score and the rules that matched (needs spam scoring on)."
+        ),
         AgentTool(
             "setup_status",
             .inspect,

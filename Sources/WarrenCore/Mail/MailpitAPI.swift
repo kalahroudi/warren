@@ -70,7 +70,7 @@ public struct MailSummary: Codable, Equatable, Sendable {
     public var id: String
     public var subject: String
     public var from: MailAddress?
-    public var to: [MailAddress]
+    public var recipients: [MailAddress]
     public var created: String
     public var tags: [String]
     public var size: Int
@@ -79,7 +79,8 @@ public struct MailSummary: Codable, Equatable, Sendable {
     public var snippet: String
 
     enum CodingKeys: String, CodingKey {
-        case id = "ID", subject = "Subject", from = "From", to = "To", created = "Created", tags = "Tags", size = "Size"
+        case id = "ID", subject = "Subject", from = "From", recipients = "To", created = "Created", tags = "Tags"
+        case size = "Size"
         case attachments = "Attachments", read = "Read", snippet = "Snippet"
     }
 
@@ -88,7 +89,7 @@ public struct MailSummary: Codable, Equatable, Sendable {
         id = try values.decode(String.self, forKey: .id)
         subject = try values.decodeIfPresent(String.self, forKey: .subject) ?? ""
         from = try values.decodeIfPresent(MailAddress.self, forKey: .from)
-        to = try values.decodeIfPresent([MailAddress].self, forKey: .to) ?? []
+        recipients = try values.decodeIfPresent([MailAddress].self, forKey: .recipients) ?? []
         created = try values.decodeIfPresent(String.self, forKey: .created) ?? ""
         tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
         size = try values.decodeIfPresent(Int.self, forKey: .size) ?? 0
@@ -131,8 +132,8 @@ public struct MailMessage: Codable, Equatable, Sendable {
     public var id: String
     public var subject: String
     public var from: MailAddress?
-    public var to: [MailAddress]
-    public var cc: [MailAddress]
+    public var recipients: [MailAddress]
+    public var copied: [MailAddress]
     public var date: String
     public var tags: [String]
     public var username: String
@@ -143,7 +144,8 @@ public struct MailMessage: Codable, Equatable, Sendable {
     public var inline: [MailAttachment]
 
     enum CodingKeys: String, CodingKey {
-        case id = "ID", subject = "Subject", from = "From", to = "To", cc = "Cc", date = "Date", tags = "Tags"
+        case id = "ID", subject = "Subject", from = "From", recipients = "To", copied = "Cc", date = "Date"
+        case tags = "Tags"
         case username = "Username", size = "Size", text = "Text", html = "HTML", attachments = "Attachments"
         case inline = "Inline"
     }
@@ -153,8 +155,8 @@ public struct MailMessage: Codable, Equatable, Sendable {
         id = try values.decode(String.self, forKey: .id)
         subject = try values.decodeIfPresent(String.self, forKey: .subject) ?? ""
         from = try values.decodeIfPresent(MailAddress.self, forKey: .from)
-        to = try values.decodeIfPresent([MailAddress].self, forKey: .to) ?? []
-        cc = try values.decodeIfPresent([MailAddress].self, forKey: .cc) ?? []
+        recipients = try values.decodeIfPresent([MailAddress].self, forKey: .recipients) ?? []
+        copied = try values.decodeIfPresent([MailAddress].self, forKey: .copied) ?? []
         date = try values.decodeIfPresent(String.self, forKey: .date) ?? ""
         tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
         username = try values.decodeIfPresent(String.self, forKey: .username) ?? ""
@@ -163,148 +165,6 @@ public struct MailMessage: Codable, Equatable, Sendable {
         html = try values.decodeIfPresent(String.self, forKey: .html) ?? ""
         attachments = try values.decodeIfPresent([MailAttachment].self, forKey: .attachments) ?? []
         inline = try values.decodeIfPresent([MailAttachment].self, forKey: .inline) ?? []
-    }
-}
-
-public struct MailLinkCheck: Codable, Equatable, Sendable {
-    public struct Link: Codable, Equatable, Sendable {
-        public var url: String
-        public var statusCode: Int
-        public var status: String
-
-        enum CodingKeys: String, CodingKey { case url = "URL", statusCode = "StatusCode", status = "Status" }
-    }
-
-    public var errors: Int
-    public var links: [Link]
-
-    enum CodingKeys: String, CodingKey { case errors = "Errors", links = "Links" }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        errors = try values.decodeIfPresent(Int.self, forKey: .errors) ?? 0
-        links = try values.decodeIfPresent([Link].self, forKey: .links) ?? []
-    }
-}
-
-public struct MailHTMLCheck: Codable, Equatable, Sendable {
-    public struct Result: Codable, Equatable, Sendable {
-        public var family: String
-        public var name: String
-        public var platform: String
-        public var support: String
-        public var note: String
-
-        enum CodingKeys: String, CodingKey {
-            case family = "Family", name = "Name", platform = "Platform", support = "Support", note = "Note"
-        }
-
-        public init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            family = try values.decodeIfPresent(String.self, forKey: .family) ?? ""
-            name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
-            platform = try values.decodeIfPresent(String.self, forKey: .platform) ?? ""
-            support = try values.decodeIfPresent(String.self, forKey: .support) ?? ""
-            note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
-        }
-    }
-
-    public struct Warning: Codable, Equatable, Sendable {
-        public var title: String
-        public var description: String
-        public var category: String
-        public var score: Double
-        public var url: String
-        public var results: [Result]
-
-        enum CodingKeys: String, CodingKey {
-            case title = "Title", description = "Description", category = "Category", score = "Score", url = "URL"
-            case results = "Results"
-        }
-
-        public init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            title = try values.decodeIfPresent(String.self, forKey: .title) ?? ""
-            description = try values.decodeIfPresent(String.self, forKey: .description) ?? ""
-            category = try values.decodeIfPresent(String.self, forKey: .category) ?? ""
-            score = try values.decodeIfPresent(Double.self, forKey: .score) ?? 0
-            url = try values.decodeIfPresent(String.self, forKey: .url) ?? ""
-            results = try values.decodeIfPresent([Result].self, forKey: .results) ?? []
-        }
-    }
-
-    public struct Total: Codable, Equatable, Sendable {
-        public var tests: Int
-        public var supported: Double
-        public var partial: Double
-        public var unsupported: Double
-
-        enum CodingKeys: String, CodingKey {
-            case tests = "Tests", supported = "Supported", partial = "Partial", unsupported = "Unsupported"
-        }
-
-        public init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            tests = try values.decodeIfPresent(Int.self, forKey: .tests) ?? 0
-            supported = try values.decodeIfPresent(Double.self, forKey: .supported) ?? 0
-            partial = try values.decodeIfPresent(Double.self, forKey: .partial) ?? 0
-            unsupported = try values.decodeIfPresent(Double.self, forKey: .unsupported) ?? 0
-        }
-    }
-
-    public var warnings: [Warning]
-    public var total: Total
-    /// The mail clients each platform covers, so a UI can group the results.
-    public var platforms: [String: [String]]
-
-    enum CodingKeys: String, CodingKey { case warnings = "Warnings", total = "Total", platforms = "Platforms" }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        warnings = try values.decodeIfPresent([Warning].self, forKey: .warnings) ?? []
-        platforms = try values.decodeIfPresent([String: [String]].self, forKey: .platforms) ?? [:]
-        total = try values.decodeIfPresent(Total.self, forKey: .total) ?? Total(tests: 0)
-    }
-}
-
-extension MailHTMLCheck.Total {
-    init(tests: Int) {
-        self.tests = tests
-        supported = 0
-        partial = 0
-        unsupported = 0
-    }
-}
-
-public struct MailSpamCheck: Codable, Equatable, Sendable {
-    public struct Rule: Codable, Equatable, Sendable {
-        public var name: String
-        public var description: String
-        public var score: Double
-
-        enum CodingKeys: String, CodingKey { case name = "Name", description = "Description", score = "Score" }
-
-        public init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
-            description = try values.decodeIfPresent(String.self, forKey: .description) ?? ""
-            score = try values.decodeIfPresent(Double.self, forKey: .score) ?? 0
-        }
-    }
-
-    public var isSpam: Bool
-    public var score: Double
-    public var rules: [Rule]
-    public var error: String
-
-    enum CodingKeys: String, CodingKey { case isSpam = "IsSpam", score = "Score", rules = "Rules", error = "Error" }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        isSpam = try values.decodeIfPresent(Bool.self, forKey: .isSpam) ?? false
-        score = try values.decodeIfPresent(Double.self, forKey: .score) ?? 0
-        rules = try values.decodeIfPresent([Rule].self, forKey: .rules) ?? []
-        error = try values.decodeIfPresent(String.self, forKey: .error) ?? ""
     }
 }
 
@@ -327,7 +187,8 @@ public struct MailpitAPI: Sendable {
 
     /// Ids are letters, digits, `-` and `_`. Anything else never reaches a URL.
     public static func isValidID(_ id: String) -> Bool {
-        !id.isEmpty && id.count <= 64 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+        !id.isEmpty && id.count <= 64 && id
+            .allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     }
 
     private func url(_ path: String, _ query: [String: String] = [:]) -> URL {
@@ -374,6 +235,10 @@ public struct MailpitAPI: Sendable {
         }
     }
 
+    static func string(_ data: Data) -> String {
+        String(bytes: data, encoding: .utf8) ?? ""
+    }
+
     static func text(_ data: Data, _ status: Int) -> String {
         let body = String(bytes: data.prefix(300), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return body.flatMap { $0.isEmpty ? nil : $0 } ?? "HTTP \(status)"
@@ -393,7 +258,9 @@ public struct MailpitAPI: Sendable {
         return words.isEmpty ? nil : words.joined(separator: " ")
     }
 
-    public func list(tag: String? = nil, query: String? = nil, limit: Int = 50, start: Int = 0) async throws -> MailList {
+    public func list(tag: String? = nil, query: String? = nil, limit: Int = 50,
+                     start: Int = 0) async throws -> MailList
+    {
         let paging = ["limit": String(min(max(limit, 1), 500)), "start": String(max(start, 0))]
         if let search = Self.searchQuery(tag: tag, query: query) {
             return try await decode(MailList.self, "api/v1/search", query: paging.merging(["query": search]) { $1 },
@@ -415,18 +282,24 @@ public struct MailpitAPI: Sendable {
     public func source(_ messageID: String) async throws -> String {
         let (data, status) = try await send("api/v1/message/\(id(messageID))/raw")
         guard status == 200 else {
-            throw status == 404 ? MailError.notFound("message \(messageID)") : MailError.request(Self.text(data, status))
+            throw status == 404 ? MailError.notFound("message \(messageID)") : MailError.request(Self.text(
+                data,
+                status
+            ))
         }
-        return String(decoding: data, as: UTF8.self)
+        return Self.string(data)
     }
 
     /// The HTML body as a browser should show it: inline images point at the message's own parts.
     public func viewHTML(_ messageID: String) async throws -> String {
         let (data, status) = try await send("view/\(id(messageID)).html")
         guard status == 200 else {
-            throw status == 404 ? MailError.notFound("message \(messageID)") : MailError.request(Self.text(data, status))
+            throw status == 404 ? MailError.notFound("message \(messageID)") : MailError.request(Self.text(
+                data,
+                status
+            ))
         }
-        return String(decoding: data, as: UTF8.self)
+        return Self.string(data)
     }
 
     public func part(_ messageID: String, _ partID: String) async throws -> Data {
@@ -457,7 +330,7 @@ public struct MailpitAPI: Sendable {
         let (data, status) = try await send("api/v1/message/\(id(messageID))/sa-check", timeout: 60)
         if status == 404 {
             // Mailpit answers 404 for this route when no spam server is configured, and for an unknown message.
-            if (try? await message(messageID)) == nil {
+            if await (try? message(messageID)) == nil {
                 throw MailError.notFound("message \(messageID)")
             }
             throw MailError.spamOff
@@ -480,7 +353,10 @@ public struct MailpitAPI: Sendable {
             "api/v1/message/\(id(messageID))/release", method: "POST", body: body, timeout: 60
         )
         guard status == 200 else {
-            throw status == 404 ? MailError.notFound("message \(messageID)") : MailError.request(Self.text(data, status))
+            throw status == 404 ? MailError.notFound("message \(messageID)") : MailError.request(Self.text(
+                data,
+                status
+            ))
         }
     }
 
