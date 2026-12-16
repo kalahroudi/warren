@@ -33,10 +33,10 @@ extension ServiceRecipe {
 
     /// The scorer's port, when it is installed and answering.
     private var runningSpamPort: Int? {
-        guard let spam = ServiceStore(paths: paths).list().first(where: { $0.kind == .spam }),
-              NativeDriver(paths: paths, launch: launch)
-              .currentStatus(of: ServiceRecipe(service: spam, paths: paths, launch: launch).instance) == .running
-        else { return nil }
+        guard let spam = ServiceStore(paths: paths).list().first(where: { $0.kind == .spam }) else { return nil }
+        let recipe = ServiceRecipe(service: spam, paths: paths, launch: launch)
+        let driver = NativeDriver(paths: paths, launch: launch)
+        guard driver.currentStatus(of: recipe.instance) == .running else { return nil }
         return spam.port
     }
 
@@ -76,7 +76,6 @@ extension ServiceRecipe {
         use_razor2 0
         use_pyzor 0
         use_dcc 0
-
-        """
+        """ + "\n"
     }
 }
