@@ -81,3 +81,19 @@ func temporaryDirectory(_ name: String) throws -> URL {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
+
+/// A loopback port nothing listens on right now.
+func freeLoopbackPort() throws -> Int {
+    let (descriptor, port) = try listeningSocket()
+    close(descriptor)
+    return port
+}
+
+/// Waits until `ready` is true, or fails.
+func waitUntil(seconds: Double, _ ready: () -> Bool) async throws {
+    let deadline = Date().addingTimeInterval(seconds)
+    while !ready() {
+        guard Date() < deadline else { throw ShareError.timedOut(Int(seconds)) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+    }
+}

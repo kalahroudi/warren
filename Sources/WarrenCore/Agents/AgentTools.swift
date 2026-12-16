@@ -27,6 +27,7 @@ public enum AgentToolGroup: String, Codable, CaseIterable, Sendable, Identifiabl
     case create
     case runtime
     case share
+    case mail
     case code
 
     public var id: String {
@@ -40,6 +41,7 @@ public enum AgentToolGroup: String, Codable, CaseIterable, Sendable, Identifiabl
         case .create: "Create and set up"
         case .runtime: "Download a runtime"
         case .share: "Share a site on the internet"
+        case .mail: "Send caught mail or open it to mail clients"
         case .code: "Run code"
         }
     }
@@ -47,7 +49,7 @@ public enum AgentToolGroup: String, Codable, CaseIterable, Sendable, Identifiabl
     public var defaultPolicy: AgentPolicy {
         switch self {
         case .inspect, .lifecycle: .auto
-        case .create, .runtime, .share, .code: .ask
+        case .create, .runtime, .share, .mail, .code: .ask
         }
     }
 
@@ -56,7 +58,7 @@ public enum AgentToolGroup: String, Codable, CaseIterable, Sendable, Identifiabl
         switch self {
         case .inspect: [.auto]
         case .lifecycle, .create, .runtime: [.auto, .ask, .off]
-        case .share, .code: [.ask, .off]
+        case .share, .mail, .code: [.ask, .off]
         }
     }
 }
@@ -93,6 +95,12 @@ public struct AgentTool: Sendable, Identifiable, Hashable {
         AgentTool("list_runtimes", .inspect, "Installed Node, Bun, PHP and Python versions."),
         AgentTool("list_templates", .inspect, "The starters create_site can make."),
         AgentTool("share_status", .inspect, "Which sites are shared on the internet, and their links."),
+        AgentTool("mail_status", .inspect, "Mail testing: Mailpit, per-site inboxes, spam scoring, relay, POP3, shared links."),
+        AgentTool("mail_list", .inspect, "Caught messages, newest first; give a site to see only its inbox."),
+        AgentTool("mail_show", .inspect, "One message: headers, text, HTML or source. Includes X-Sugar-* inspector headers."),
+        AgentTool("mail_links", .inspect, "Opens every link in a message and reports which ones fail."),
+        AgentTool("mail_html_check", .inspect, "How well mail clients support the message's HTML and CSS."),
+        AgentTool("mail_spam", .inspect, "The message's spam score and the rules that matched (needs spam scoring on)."),
         AgentTool(
             "setup_status",
             .inspect,
@@ -108,11 +116,15 @@ public struct AgentTool: Sendable, Identifiable, Hashable {
         AgentTool("start_service", .lifecycle, "Start an installed service."),
         AgentTool("stop_service", .lifecycle, "Stop a service."),
         AgentTool("stop_share", .lifecycle, "Stop sharing a site."),
+        AgentTool("mail_stop_share", .lifecycle, "End a shared mail link."),
         AgentTool("setup_site", .create, "Run a site's setup plan (install packages, create a database, ...)."),
         AgentTool("create_site", .create, "Create a project from a template and register it as a site."),
         AgentTool("install_service", .create, "Install a service such as PostgreSQL or Redis."),
         AgentTool("install_runtime", .runtime, "Download a Node, Bun, PHP or Python version."),
         AgentTool("share_site", .share, "Give a site a public link on the internet."),
+        AgentTool("mail_share", .share, "Share messages or one site's inbox as a read-only link on the internet."),
+        AgentTool("mail_release", .mail, "Send one caught message to addresses you name, through the user's relay."),
+        AgentTool("mail_pop3", .mail, "Turn Mailpit's POP3 server on or off. The password is never returned."),
         AgentTool("run_snippet", .code, "Run a PHP, TypeScript or JavaScript snippet, alone or inside a site."),
     ]
 

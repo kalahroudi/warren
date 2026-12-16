@@ -72,6 +72,12 @@ public struct Toolbox: Sendable {
         case "list_templates": listTemplates()
         case "share_status": try shareStatus()
         case "setup_status": setupStatus()
+        case "mail_status": mailStatus()
+        case "mail_list": try await mailList(call)
+        case "mail_show": try await mailShow(call)
+        case "mail_links": try await mailLinks(call)
+        case "mail_html_check": try await mailHTMLCheck(call)
+        case "mail_spam": try await mailSpam(call)
         default: try await runWrite(call)
         }
     }
@@ -367,7 +373,7 @@ final class Call: @unchecked Sendable {
 
     /// The main argument, for the activity log. Never the snippet's code.
     var target: String? {
-        for key in ["site", "service", "name", "kind", "runtime"] {
+        for key in ["site", "service", "name", "kind", "runtime", "message", "share"] {
             if let value = optionalString(key) {
                 return value
             }

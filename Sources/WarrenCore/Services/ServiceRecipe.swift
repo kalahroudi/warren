@@ -7,10 +7,13 @@ import Foundation
 public struct ServiceRecipe: Sendable {
     public let service: InstalledService
     public let paths: WarrenPaths
+    /// How a running service is told apart from a stopped one. Mailpit's flags depend on whether spam scoring runs.
+    let launch: any LaunchControlling
 
-    public init(service: InstalledService, paths: WarrenPaths) {
+    public init(service: InstalledService, paths: WarrenPaths, launch: any LaunchControlling = LaunchCtl()) {
         self.service = service
         self.paths = paths
+        self.launch = launch
     }
 
     private var program: URL {
@@ -77,10 +80,7 @@ public struct ServiceRecipe: Sendable {
             readiness = .port(service.port)
         case .mailpit:
             executable = mainBinary
-            arguments = [
-                "--smtp", "\(Self.host):\(port)", "--listen", "\(Self.host):\(service.webPort ?? 8025)",
-                "--database", data.appendingPathComponent("mailpit.db").path,
-            ]
+            arguments = mailpitArguments
             readiness = .port(service.webPort ?? service.port)
         case .s3:
             executable = mainBinary
@@ -115,6 +115,10 @@ public struct ServiceRecipe: Sendable {
                 "--wiredTigerCacheSizeGB", "0.25", "--setParameter", "diagnosticDataCollectionEnabled=false",
             ]
             readiness = .port(service.port)
+        case .spam:
+            executable = "/usr/bin/perl"
+            arguments = spamdArguments
+            readiness = .port(service.port)
         }
         return ServiceInstance(
             id: service.id, name: service.label, program: executable, arguments: arguments,
@@ -147,6 +151,8 @@ public struct ServiceRecipe: Sendable {
             return ServiceConnection(port: port, url: "http://\(Self.host):\(port)", secret: service.secret)
         case .mongodb:
             return ServiceConnection(port: port, url: "mongodb://\(Self.host):\(port)")
+        case .spam:
+            return ServiceConnection(port: port, url: "spamd://\(Self.host):\(port)")
         }
     }
 
@@ -179,6 +185,12 @@ public struct ServiceRecipe: Sendable {
             guard !manager.fileExists(atPath: data.appendingPathComponent("mysql").path) else { return [] }
             try? manager.removeItem(at: data)
             return [[tool("mysqld"), "--defaults-file=\(mysqlConfig.path)", "--initialize-insecure"]]
+        case .spam:
+            try manager.createDirectory(at: spamSiteConfig, withIntermediateDirectories: true)
+            try Data(spamSettings.utf8).write(
+                to: spamSiteConfig.appendingPathComponent("local.cf"), options: .atomic
+            )
+            return []
         case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
             try manager.createDirectory(at: data, withIntermediateDirectories: true)
             return []
@@ -232,7 +244,7 @@ public struct ServiceRecipe: Sendable {
         case .mysql:
             return [tool("mysql"), "--no-defaults", "-h", Self.host, "-P", port, "-uroot", "-e",
                     "CREATE DATABASE IF NOT EXISTS `\(name)`"]
-        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
+        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb, .spam:
             return nil
         }
     }
@@ -247,7 +259,7 @@ public struct ServiceRecipe: Sendable {
         case .mysql:
             return [tool("mysql"), "--no-defaults", "-h", Self.host, "-P", port, "-uroot", "-e",
                     "DROP DATABASE IF EXISTS `\(name)`"]
-        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
+        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb, .spam:
             return nil
         }
     }
@@ -262,7 +274,7 @@ public struct ServiceRecipe: Sendable {
             return [tool("mysql"), "--no-defaults", "-h", Self.host, "-P", port, "-uroot", "-N", "-e",
                     "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN "
                         + "('mysql','information_schema','performance_schema','sys') ORDER BY 1"]
-        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb:
+        case .redis, .mailpit, .s3, .meilisearch, .typesense, .mongodb, .spam:
             return nil
         }
     }

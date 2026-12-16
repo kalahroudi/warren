@@ -44,8 +44,9 @@ public struct ServiceSummary: Equatable, Sendable {
 public struct ServiceManager: Sendable {
     public let paths: WarrenPaths
     public let store: ServiceStore
-    private let driver: NativeDriver
-    private let isFree: @Sendable (Int) -> Bool
+    let driver: NativeDriver
+    let isFree: @Sendable (Int) -> Bool
+    let mailSecrets: MailSecrets
     private let downloader: @Sendable (URL) async throws -> URL
 
     public init(
@@ -53,9 +54,11 @@ public struct ServiceManager: Sendable {
         launch: any LaunchControlling = LaunchCtl(),
         timeout: TimeInterval = 60,
         isFree: @escaping @Sendable (Int) -> Bool = SitePorts.systemIsFree,
-        downloader: (@Sendable (URL) async throws -> URL)? = nil
+        downloader: (@Sendable (URL) async throws -> URL)? = nil,
+        mailSecrets: MailSecrets = .keychain
     ) {
         self.paths = paths
+        self.mailSecrets = mailSecrets
         store = ServiceStore(paths: paths)
         driver = NativeDriver(paths: paths, launch: launch, timeout: timeout)
         self.isFree = isFree
@@ -72,12 +75,23 @@ public struct ServiceManager: Sendable {
     }
 
     public func recipe(_ service: InstalledService) -> ServiceRecipe {
-        ServiceRecipe(service: service, paths: paths)
+        ServiceRecipe(service: service, paths: paths, launch: driver.host.launch)
     }
 
     public func state(of id: String) async -> ServiceState {
         guard let service = store.get(id) else { return .stopped }
         return await driver.status(of: recipe(service).instance)
+    }
+
+    /// The state without waiting.
+    public func currentState(of id: String) -> ServiceState {
+        guard let service = store.get(id) else { return .stopped }
+        return driver.currentStatus(of: recipe(service).instance)
+    }
+
+    /// Every port the installed instances keep, for choosing one that does not clash.
+    func takenPorts() -> Set<Int> {
+        Set(list().flatMap { [$0.port] + ($0.webPort.map { [$0] } ?? []) })
     }
 
     public func summaries() async -> [ServiceSummary] {
@@ -140,6 +154,7 @@ public struct ServiceManager: Sendable {
         case .meilisearch: "meilisearch"
         case .typesense: "typesense-server"
         case .mongodb: "bin/mongod"
+        case .spam: "spamd/spamd.raw"
         }
     }
 
@@ -252,6 +267,10 @@ public struct ServiceManager: Sendable {
         }
         try? manager.removeItem(at: destination)
         try manager.moveItem(at: top, to: destination)
+        if release.kind == .spam {
+            // The script runs through `perl`, but the installed-check looks for an executable file.
+            try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.appendingPathComponent(binary).path)
+        }
     }
 
     static func isArchive(_ url: URL) -> Bool {
@@ -267,6 +286,7 @@ public struct ServiceManager: Sendable {
         case .postgres: ["include"]
         case .mongodb: ["bin/mongos", "bin/install_compass", "macos_mongodb.plist"]
         case .typesense: ["typesense-server.md5.txt"]
+        case .spam: ["t", "ldap", "sql", "build", "spamd-apache2", "rules-extras", "spamc"]
         case .redis, .mailpit, .s3, .meilisearch: []
         }
     }
@@ -315,6 +335,9 @@ public struct ServiceManager: Sendable {
             service.webPort = try choosePort(choices, for: service)
         }
         try store.save(service)
+        if service.kind == .mailpit {
+            try await prepareMailpit(service, onProgress: onProgress)
+        }
         let recipe = recipe(service)
         for command in try recipe.preparation() {
             onProgress("Creating the data folder")
@@ -326,11 +349,20 @@ public struct ServiceManager: Sendable {
             }
         }
         onProgress("Starting \(service.label) on port \(service.port)")
+        defer { if service.kind == .mailpit { MailRuntimeFiles.remove(paths) } }
         try await driver.start(recipe.instance)
     }
 
     public func stop(_ id: String) async throws {
-        try await driver.stop(recipe(service(id)).instance)
+        let service = try service(id)
+        try await driver.stop(recipe(service).instance)
+        if service.kind == .mailpit {
+            MailRuntimeFiles.remove(paths)
+            // Spam scoring runs only while Mailpit does.
+            if let spam = store.list().first(where: { $0.kind == .spam }) {
+                try await driver.stop(recipe(spam).instance)
+            }
+        }
     }
 
     public func stopAll() async {

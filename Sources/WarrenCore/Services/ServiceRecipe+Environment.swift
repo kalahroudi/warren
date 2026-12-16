@@ -18,6 +18,8 @@ public extension ServiceRecipe {
         "REDIS_PORT": ["6379"],
         "MAIL_HOST": ["127.0.0.1", "localhost", "mailpit", "mailhog"],
         "MAIL_PORT": ["1025", "2525"],
+        "MAIL_USERNAME": ["null", "mailpit", "mailhog"],
+        "MAIL_PASSWORD": ["null"],
         "MAIL_MAILER": ["log", "array"],
         "AWS_ACCESS_KEY_ID": ["sail", "minioadmin", "minio"],
         "AWS_SECRET_ACCESS_KEY": ["password", "minioadmin", "secret"],
@@ -63,7 +65,7 @@ public extension ServiceRecipe {
     }
 
     /// The `.env` values that point a site at this service. Laravel's names, plus the URL forms other frameworks use.
-    func environment(database: String?) -> [String: String] {
+    func environment(database: String?, site: String? = nil) -> [String: String] {
         let port = String(service.port)
         switch service.kind {
         case .postgres, .mysql:
@@ -78,7 +80,14 @@ public extension ServiceRecipe {
         case .redis:
             return ["REDIS_HOST": Self.host, "REDIS_PORT": port, "REDIS_URL": "redis://\(Self.host):\(port)"]
         case .mailpit:
-            return ["MAIL_MAILER": "smtp", "MAIL_HOST": Self.host, "MAIL_PORT": port, "MAIL_SCHEME": "smtp"]
+            var values = ["MAIL_MAILER": "smtp", "MAIL_HOST": Self.host, "MAIL_PORT": port, "MAIL_SCHEME": "smtp"]
+            if let site {
+                // Mailpit tags every message with the login name, so a site's mail lands in its own inbox. It accepts
+                // any password; empty is fine and keeps no secret in .env (spec 052).
+                values["MAIL_USERNAME"] = MailTesting.tag(forSite: site)
+                values["MAIL_PASSWORD"] = ""
+            }
+            return values
         case .s3:
             var values = [
                 "AWS_ENDPOINT": "http://\(Self.host):\(port)", "AWS_USE_PATH_STYLE_ENDPOINT": "true",
@@ -97,6 +106,8 @@ public extension ServiceRecipe {
                 "SCOUT_DRIVER": "typesense", "TYPESENSE_HOST": Self.host, "TYPESENSE_PORT": port,
                 "TYPESENSE_PROTOCOL": "http", "TYPESENSE_API_KEY": secret,
             ]
+        case .spam:
+            return [:]
         case .mongodb:
             var values = ["MONGODB_URI": "mongodb://\(Self.host):\(port)"]
             values["MONGODB_DATABASE"] = database

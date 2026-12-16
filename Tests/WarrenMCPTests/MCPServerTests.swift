@@ -98,8 +98,8 @@ struct MCPServerTests {
         defer { sandbox.remove() }
         let approver = FakeApprover(.denied)
         let toolbox = Toolbox(paths: sandbox.paths, approver: approver.approver)
-        // The service tools need an installed service; they are covered by their error below.
-        for tool in AgentTool.all where !tool.writes && !tool.name.hasPrefix("service_") {
+        // The service and mail tools need an installed service; they are covered by their errors below and in MailTests.
+        for tool in AgentTool.all where !tool.writes && !tool.name.hasPrefix("service_") && !tool.name.hasPrefix("mail_") {
             let arguments: [String: Value] = ["site": "shop"]
             let result = await toolbox.call(tool.name, arguments: arguments, client: "test")
             #expect(result.isError == false, "\(tool.name): \(text(result))")
@@ -114,6 +114,10 @@ struct MCPServerTests {
         #expect(plan.isError == false, "\(text(plan))")
         let noService = await toolbox.call("service_logs", arguments: ["service": "redis"], client: "test")
         #expect(text(noService).contains("list_services"))
+        let noMail = await toolbox.call("mail_list", arguments: [:], client: "test")
+        #expect(noMail.isError == true && text(noMail).contains("Mailpit is not installed"))
+        let status = await toolbox.call("mail_status", arguments: [:], client: "test")
+        #expect(status.isError == false && text(status).contains("\"siteInboxes\""))
     }
 
     @Test func unknownSitesAndToolsAreErrorsTheAgentCanAct_on() async throws {

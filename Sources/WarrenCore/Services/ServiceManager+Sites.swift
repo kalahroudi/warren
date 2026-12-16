@@ -47,6 +47,6 @@ public extension ServiceManager {
             try store.save(service)
             name = chosen
         }
-        return recipe(service).environment(database: name)
+        return recipe(service).environment(database: name, site: siteID)
     }
 }

@@ -26,6 +26,7 @@ usage: warren <command>
   runtime <command>            Node, Bun, PHP and Python versions (see: warren runtime)
   share <command>              share a site on the internet through Cloudflare (see: warren share)
   service <command>            PostgreSQL, MySQL, Redis and Mailpit (see: warren service)
+  mail <command>               site inboxes, link and HTML checks, spam score, release, POP3, sharing (see: warren mail)
   setup status                 which setup steps are done
   mcp [command]                MCP server for agents, its clients and approvals (see: warren mcp help)
   scratch run [--site <id>] [file]  run a PHP, TypeScript or JavaScript snippet (see: warren scratch)
@@ -245,6 +246,12 @@ case "share":
 case "service":
     do {
         try await runService(Array(arguments.dropFirst()), paths: .fromEnvironment())
+    } catch {
+        fail(error.localizedDescription)
+    }
+case "mail":
+    do {
+        try await runMail(Array(arguments.dropFirst()), paths: .fromEnvironment())
     } catch {
         fail(error.localizedDescription)
     }
