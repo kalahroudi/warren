@@ -13,6 +13,8 @@ public enum ServiceKind: String, Codable, CaseIterable, Sendable {
     case meilisearch
     case typesense
     case mongodb
+    /// Spam scoring for Mailpit (spec 052). Optional; runs only while Mailpit runs and the feature is on.
+    case spam
 
     public var displayName: String {
         switch self {
@@ -24,6 +26,7 @@ public enum ServiceKind: String, Codable, CaseIterable, Sendable {
         case .meilisearch: "Meilisearch"
         case .typesense: "Typesense"
         case .mongodb: "MongoDB"
+        case .spam: "SpamAssassin"
         }
     }
 
@@ -34,6 +37,7 @@ public enum ServiceKind: String, Codable, CaseIterable, Sendable {
         case .mailpit: "Mail catcher"
         case .s3: "Object storage"
         case .meilisearch, .typesense: "Search"
+        case .spam: "Spam scoring"
         }
     }
 
@@ -58,6 +62,7 @@ public enum ServiceKind: String, Codable, CaseIterable, Sendable {
         case .meilisearch: [7700] + Array(7701 ... 7799)
         case .typesense: [8108] + Array(8109 ... 8199)
         case .mongodb: [27017] + Array(27018 ... 27099)
+        case .spam: [7830] + Array(7831 ... 7849)
         }
     }
 
@@ -85,7 +90,7 @@ public enum ServiceKind: String, Codable, CaseIterable, Sendable {
     public var stopTimeout: Int {
         switch self {
         case .postgres, .mysql, .mongodb, .meilisearch, .typesense: 30
-        case .redis, .mailpit, .s3: 5
+        case .redis, .mailpit, .s3, .spam: 5
         }
     }
 }
@@ -130,7 +135,8 @@ public enum ServiceCatalog {
         s3,
         meilisearch,
         typesense,
-        mongodb
+        mongodb,
+        spam
     ]
 
     /// The versions of a kind, newest first.
@@ -254,6 +260,25 @@ public enum ServiceCatalog {
                 .intel: asset("amd64", "6f07a68ba48fc569ca4a2bff7871377f71dc4b5c24849fa25da17740989936e4"),
             ],
             downloadMB: 11, source: "github.com/axllent/mailpit"
+        )
+    }()
+
+    // MARK: Spam scoring
+
+    /// Apache SpamAssassin's source release (Apache-2.0, pure Perl with its rules bundled), run by the Perl macOS
+    /// ships and checked against the SHA-256 the Apache Software Foundation publishes next to the archive. Nothing
+    /// is compiled, so one archive serves both architectures. Spec 052 records why it was chosen over Rspamd.
+    private static let spam: ServiceRelease = {
+        let asset = ToolAsset(
+            url: URL(
+                string: "https://archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-4.0.2.tar.gz"
+            )!,
+            checksum: .sha256("c521be978cef3d49b1e139477ca60a0bd498345fc98274796e44161fae49a17f"),
+            pathInArchive: "Mail-SpamAssassin-4.0.2"
+        )
+        return ServiceRelease(
+            kind: .spam, version: "4.0.2", line: "4", assets: [.arm64: asset, .intel: asset],
+            downloadMB: 7, source: "archive.apache.org (Apache SpamAssassin 4.0.2, runs on macOS's own Perl)"
         )
     }()
 

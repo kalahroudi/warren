@@ -337,9 +337,9 @@ public struct SetupPlanner: Sendable {
 
 extension SetupPlanner {
     /// `.env` already has the host and port of the service.
-    static func envPoints(_ env: EnvFile?, at recipe: ServiceRecipe, site _: String) -> Bool {
+    static func envPoints(_ env: EnvFile?, at recipe: ServiceRecipe, site: String) -> Bool {
         guard let env else { return false }
-        let wanted = recipe.environment(database: nil)
+        let wanted = recipe.environment(database: nil, site: site)
         let required = recipe.addedWhenMissing
         let keys = [
             "DB_PORT",
@@ -351,6 +351,13 @@ extension SetupPlanner {
             "MONGODB_URI"
         ]
         .filter { wanted[$0] != nil && (env[$0] != nil || required.contains($0)) }
-        return keys.allSatisfy { env[$0] == wanted[$0] }
+        return keys.allSatisfy { env[$0] == wanted[$0] } && loginFiled(env, wanted)
+    }
+
+    /// A site's mail login files its messages in its own inbox (spec 052). A login the user chose counts as set; the
+    /// example's `null` or an empty one does not, so sites wired before inboxes existed get the step again.
+    private static func loginFiled(_ env: EnvFile, _ wanted: [String: String]) -> Bool {
+        guard let name = wanted["MAIL_USERNAME"], let current = env["MAIL_USERNAME"] else { return true }
+        return current == name || !(current.isEmpty || current == "null" || EnvFile.isPlaceholder(current))
     }
 }

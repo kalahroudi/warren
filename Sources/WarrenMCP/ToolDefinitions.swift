@@ -71,7 +71,7 @@ enum ToolDefinitions {
                 "timeout": integer("Seconds before the run is stopped. Default 30, at most 300."),
             ], required: ["code"])
         default:
-            schema()
+            mailSchema(name) ?? schema()
         }
     }
 
@@ -79,10 +79,24 @@ enum ToolDefinitions {
         let annotations = Tool.Annotations(
             title: nil,
             readOnlyHint: !tool.writes,
-            destructiveHint: tool.writes ? ["stop_site", "stop_service", "stop_share", "restart_site"]
-                .contains(tool.name) : nil,
+            destructiveHint: tool.writes ? [
+                "stop_site",
+                "stop_service",
+                "stop_share",
+                "restart_site",
+                "mail_stop_share"
+            ]
+            .contains(tool.name) : nil,
             idempotentHint: tool.writes ? nil : true,
-            openWorldHint: ["share_site", "install_runtime", "install_service", "create_site"].contains(tool.name)
+            openWorldHint: [
+                "share_site",
+                "install_runtime",
+                "install_service",
+                "create_site",
+                "mail_share",
+                "mail_release"
+            ]
+            .contains(tool.name)
         )
         var summary = tool.summary
         if tool.writes {

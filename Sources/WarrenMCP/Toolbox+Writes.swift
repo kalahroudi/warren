@@ -19,6 +19,10 @@ extension Toolbox {
         case "install_runtime": try await installRuntime(call)
         case "share_site": try await shareSite(call)
         case "run_snippet": try await runSnippet(call)
+        case "mail_share": try await mailShare(call)
+        case "mail_stop_share": try await mailStopShare(call)
+        case "mail_release": try await mailRelease(call)
+        case "mail_pop3": try await mailPOP3(call)
         default: throw ToolFailure("Unknown tool \(call.tool.name).")
         }
     }

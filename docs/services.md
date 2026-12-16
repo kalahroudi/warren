@@ -16,6 +16,7 @@ Warren runs PostgreSQL, MySQL, Redis (Valkey), Mailpit, S3 storage (Versity Gate
 | MySQL | 8.4.10 (LTS, macOS 15 or later) | Oracle's archive, SHA-256 pinned by Warren |
 | Redis | Valkey 9.0.8 | built by this repository's `services-build` workflow |
 | Mailpit | 1.33.0 | axllent/mailpit releases |
+| SpamAssassin (optional, for Mailpit's spam score) | 4.0.2 | Apache's source archive, SHA-256 pinned; runs on macOS's own Perl. See [mail testing](mail.md) |
 | S3 storage | Versity Gateway 1.11.0 | versity/versitygw releases |
 | Meilisearch | 1.59.0 (community edition) | meilisearch/meilisearch releases |
 | Typesense | 30.2 | dl.typesense.org, SHA-256 pinned by Warren |
